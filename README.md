@@ -1,0 +1,163 @@
+# Flatpack2 CYD Controller
+
+Touchscreen controller for an **Eltek Flatpack2 48/2000 HE** rectifier, running on an
+**ESP32-2432S028R "Cheap Yellow Display"** (2.8" 320x240, resistive touch) with an external
+3.3 V CAN transceiver.
+
+What it does:
+
+* Logs into the rectifier over CAN and keeps the login alive. It finds the serial number by itself.
+* Sets the **output voltage**, the **current limit** and the **over-voltage protection (OVP)**, live.
+* Shows output **V / A / W**, **mains input voltage**, **intake and outlet temperatures**, energy (Wh/kWh, Ah),
+  the rectifier state (Normal / Walk-in / Warning / Alarm / Offline) and decoded warning and alarm flags.
+* Stores the rectifier's own **default voltage**. The rectifier uses it whenever no controller is logged in.
+* Remembers the last applied settings in flash. The on-board RGB LED shows the state.
+
+> ⚠️ **Read the Safety section before wiring anything.** This involves mains voltage and a 2 kW, 40 A DC source.
+
+---
+
+## 1. Hardware
+
+| Item | Notes |
+|---|---|
+| ESP32-2432S028R (CYD) | Single-USB (ILI9341) or dual-USB revision |
+| 3.3 V CAN transceiver board | SN65HVD230 (or TJA1051T/3, MCP2562 with VIO = 3.3 V). Do **not** use a 5 V-only MCP2551/TJA1050 directly on the ESP32 pins. |
+| 48 V to 5 V buck converter | Input rated ≥ 60 V (e.g. XL7015 or LM2596HV based), 5 V at 1 A out. Used to power the CYD from the rectifier's output. |
+| 120 Ω resistor | CAN termination at the rectifier end, if the bus needs it (see below) |
+| JST 1.25 mm 4-pin lead | Usually supplied with the CYD |
+
+### CYD pin choice
+
+On the CYD, the display, touch, SD card, RGB LED, LDR and speaker use most GPIOs. The free ones are on the
+**CN1** connector (`GND, IO22, IO27, 3V3`) and the **P3** connector (`GND, IO35, IO22, IO21`).
+IO21 drives the backlight, so it is not free. CN1 gives power and both CAN signals on one cable:
+
+| CYD CN1 | SN65HVD230 board |
+|---|---|
+| 3V3 | VCC / 3V3 |
+| GND | GND |
+| IO27 | **CTX** / TXD (ESP32 output) |
+| IO22 | **CRX** / RXD (ESP32 input) |
+
+The pins can be changed in `include/config.h` (`CAN_TX_PIN`, `CAN_RX_PIN`). IO35 on P3 is input-only, so it
+works as an RX pin. If you don't use the SD card, its pins (IO5, IO18, IO19, IO23 on the TF socket) also work.
+
+### Bus wiring
+
+```
+ CYD CN1 ──► SN65HVD230 ── CANH ───────────── CANH ┐
+                      └─── CANL ───────────── CANL ├─ Flatpack2 signal connector
+                      GND ─────────────────── DC-  ┘   (rectifier NEGATIVE output)
+
+ Flatpack2 DC+ / DC- ──► 48V→5V buck ──► CYD P1 "VIN" (5 V) and GND
+```
+
+* **The CAN bus is referenced to the rectifier's negative output (DC-).** The transceiver GND **must** connect to DC-.
+  Without it, transceivers get destroyed (the6p4c lost three that way).
+* Bitrate is **125 kbit/s** with extended 29-bit IDs. The firmware handles this.
+* A CAN bus wants 120 Ω at each end. Most SN65HVD230 boards already have one fitted. On a short
+  bench lead, that one is often enough. If you see TX errors or BUS-OFF on the ALARMS page, add 120 Ω across
+  CANH/CANL at the rectifier.
+* Powering the CYD from the rectifier through the buck keeps everything on one ground. If you plug the
+  CYD into a PC by USB at the same time, the PC ground becomes tied to DC-. That is fine with an isolated or
+  floating 48 V system. Be careful if DC- is tied elsewhere (vehicle chassis, battery bank with an earthed negative).
+* **Pinout of the Flatpack2's rear connector:** check it for your exact unit (HE vs non-HE, and adapter
+  board or power shelf vs bare connector) against a trusted community pinout before you connect anything. Some
+  units also need an enable link on the signal pins before the output turns on. Those pinouts are not reproduced
+  here on purpose. A wrong pin here can put mains voltage on your CAN wiring.
+
+---
+
+## 2. Building and flashing
+
+1. Install [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
+2. Open this folder and pick the environment:
+   * `cyd_ili9341` for the common single-micro-USB CYD
+   * `cyd_2usb` for the USB-C + micro-USB revision (colour inversion on)
+3. Check `include/config.h` (pins, limits, touch calibration).
+4. `pio run -e cyd_ili9341 -t upload`, then `pio device monitor` (115200 baud).
+
+The serial monitor prints a status line every 2 s and the raw touch coordinates. Use those to fix
+`TOUCH_X_MIN/MAX`, `TOUCH_Y_MIN/MAX` and the swap/invert flags if taps land in the wrong place.
+
+---
+
+## 3. Using it
+
+**STATUS page**: large output volts, amps and watts. Mains input, intake and outlet temperature, and energy are on the
+right. A yellow **LIMIT** tag appears when the output current is at the current limit (constant-current mode).
+The applied setpoints are shown under the watts.
+
+**SETTINGS page**:
+* `-` / `+` change the voltage (0.1 V steps), the current limit (0.5 A steps) and OVP (0.1 V). Hold a button to repeat. After 2.5 s
+  it steps 5x faster. Edited values turn **amber** until you press **APPLY**.
+* **APPLY** sends the values straight away, re-sends them every 5 s, and saves them to flash.
+* **SAVE AS PSU DEFAULT** needs two taps. It writes the current *voltage* into the rectifier's own memory. The
+  rectifier uses this voltage stand-alone and **when it loses the controller**. Set it to a value that is safe for your load.
+
+**ALARMS page**: decoded warning and alarm bits, plus CAN link stats (PSU ID, RX/TX frame counts,
+TX errors, Ah) and a kWh reset button.
+
+Limits enforced by the firmware (`config.h`): 43.5–57.6 V, 1.0–41.7 A, OVP ≤ 59.5 V and always ≥ Vset + 0.5 V.
+
+---
+
+## 4. Protocol summary (what the firmware sends and decodes)
+
+| Dir | CAN ID | Payload | Use |
+|---|---|---|---|
+| RX | `0x05XX4400` | serial[6], 0, 0 | Rectifier asks for a login (about every 15 s). Serial auto-detected here. |
+| RX | `0x0500xxxx` | `1B`, serial[6], 0 | Bus introduction, about every 2 s (also used for serial detection) |
+| TX | `0x05004804` | serial[6], 0, 0 | Login as ID 1 (`0x050048XX`, XX = ID×4). Must repeat within about 15 s. |
+| TX | `0x05FF4004` | Imax dA LE, Vset cV LE, Vset cV LE, OVP cV LE | Setpoints, short walk-in (`…4005` = long walk-in) |
+| RX | `0x05XX40YY` | Tin, I dA LE, Vout cV LE, Vin V LE, Tout | Status. YY: 04 normal, 08 warning, 0C alarm, 10 walk-in |
+| TX | `0x05XXBFFC` | `08`, `04`/`08`, `00` | Request warnings / alarms |
+| RX | `0x05XXBFFC` | `0E`, sel, 0, bits1, bits2, 0, 0 | Warning / alarm bit fields |
+| TX | `0x05XX9C00` | `29 15 00`, V cV LE | Store default (stand-alone) voltage. Takes effect at logout. |
+
+LE = little endian, dA = 0.1 A, cV = 0.01 V.
+
+### Known uncertainties (community reverse engineering, not an official Eltek spec)
+
+* **Current-limit scaling.** Bytes 0–1 of `0x05FF4004` are taken as deciamps (0.1 A). That is how the
+  community sketches use them, but they rarely say so explicitly. **Check this on the bench first**: set a few
+  amps and confirm it with a load.
+* Bytes 2–3 and 4–5 of the setpoint frame are both sent as Vset. Some write-ups label bytes 2–3 as "measured"
+  voltage. Every working sketch sends the same value in both.
+* `…4004` vs `…4005` (5 s vs 60 s walk-in) comes from forum code comments.
+* The serial number is assumed to be BCD (shows the same as the label). If auto-detect fails, enter it in
+  `PSU_FIXED_SERIAL`.
+* There is **no "output off" command** in the known protocol. The lowest you can go is 43.5 V and 1 A.
+* Mains voltage is reported in whole volts. Temperatures are in whole °C.
+* Alarm bit names come from the6p4c's table. Some names (e.g. "internal voltage" vs "inner voltage") are guesses.
+* Tested only by compiling against stub headers (see the note in the thread). **Not tested on real hardware yet.**
+
+### Fail-safe behaviour you should know
+
+If the controller stops logging in (power loss, crash, unplugged CAN), the rectifier logs out after about
+15 s. It then goes back to its **stored default voltage and its full current limit**. Use **SAVE AS PSU DEFAULT**
+to make that default safe for your load. Never rely on this controller as the only protection for a battery.
+Use a proper BMS and fusing.
+
+---
+
+## 5. Safety ⚠️
+
+* **Mains voltage (230 V AC) is on the rectifier's rear connector.** Make all connections with the unit
+  unplugged. Use an enclosure or shelf so no live pin can be touched, and connect protective earth.
+* **48–57 V at up to 41.7 A** can arc, weld, and start fires. Fuse the DC output close to the rectifier.
+  Size cables for the current (≥ 6 mm² for the full 41 A). Use proper lugs.
+* DC arcs don't self-extinguish like AC. Don't make or break the DC output under load.
+* Output capacitors stay charged after power-off.
+* **Battery charging:** set the CV voltage and current to the battery maker's figures. Lithium packs need a BMS.
+  Remember the fail-safe behaviour above.
+* The rectifier needs free airflow front to back. Watch the outlet temperature on the STATUS page.
+* Test in this order: no load (check V with a multimeter) → small resistive load with a low current limit →
+  your real load.
+
+## Credits / sources
+
+* the6p4c, *Flatpack2 CAN protocol notes*: https://github.com/the6p4c/Flatpack2/blob/master/Protocol.md
+* endless-sphere.com thread "Ultra Compact 1800W charger + Eltek programming"
+* forum.arduino.cc thread "Eltek Flatpack2 CAN"
