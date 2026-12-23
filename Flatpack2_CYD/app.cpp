@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <Preferences.h>
+#include <esp_system.h>
 #include "config.h"
 #include "cyd_display.h"
 #include "flatpack.h"
@@ -25,30 +26,49 @@ Flatpack fp;
 #define C_EDGE    0x3186
 #define C_TEXT    0xFFFF
 #define C_DIM     0x8C51
-#define C_VOLT    0x07FF   // cyan
-#define C_AMP     0xFFE0   // yellow
-#define C_WATT    0x07E0   // green
+#define C_GREEN   0x07E0
+#define C_CYAN    0x07FF
 #define C_AMBER   0xFD20
 #define C_RED     0xF8A2
 #define C_BLUE    0x3A7F
 #define C_BTN     0x2A0B
 #define C_BTN_DN  0x4B5F
 
-enum Page { PAGE_DASH, PAGE_SET, PAGE_INFO };
+// Colour choices for the big V / A / W readings (DISPLAY page)
+struct NamedColour { uint16_t c; const char* name; };
+static const NamedColour PALETTE[] = {
+  {0x07FF, "Cyan"},   {0xFFE0, "Yellow"}, {0x07E0, "Green"},  {0xFFFF, "White"},
+  {0xFD20, "Orange"}, {0xF800, "Red"},    {0xF81F, "Magenta"},{0x5D1F, "Sky blue"},
+  {0xFC18, "Pink"},   {0xAFE5, "Lime"},   {0xC618, "Silver"}, {0xFEA0, "Gold"},
+};
+static const int N_PALETTE = sizeof(PALETTE) / sizeof(PALETTE[0]);
+static uint8_t colIdx[3] = {0, 1, 2};   // V, A, W - saved in flash
+static uint8_t brightness = 100;        // percent - saved in flash
+static inline uint16_t colV() { return PALETTE[colIdx[0]].c; }
+static inline uint16_t colA() { return PALETTE[colIdx[1]].c; }
+static inline uint16_t colW() { return PALETTE[colIdx[2]].c; }
+
+// Diagnostics shown on the ALARMS page
+static uint32_t bootCount = 0;
+static const char* resetReason = "?";
+
+enum Page { PAGE_DASH, PAGE_SET, PAGE_INFO, PAGE_DISP };
 static Page page = PAGE_DASH;
 
 // ---- Buttons ----------------------------------------------------------------
 enum BtnId {
-  B_NAV_DASH, B_NAV_SET, B_NAV_INFO,
+  B_NAV_DASH, B_NAV_SET, B_NAV_INFO, B_NAV_DISP,   // same order as Page
   B_V_DN, B_V_UP, B_I_DN, B_I_UP, B_O_DN, B_O_UP, B_APPLY, B_SAVEDEF,
   B_RST_E, B_TCAL,
+  B_CV_DN, B_CV_UP, B_CA_DN, B_CA_UP, B_CW_DN, B_CW_UP, B_BR_DN, B_BR_UP,
 };
 struct Btn { int16_t x, y, w, h; const char* label; BtnId id; bool repeat; };
 
 static const Btn navBtns[] = {
-  {2, 208, 104, 30, "STATUS", B_NAV_DASH, false},
-  {108, 208, 104, 30, "SETTINGS", B_NAV_SET, false},
-  {214, 208, 104, 30, "ALARMS", B_NAV_INFO, false},
+  {2, 208, 78, 30, "STATUS", B_NAV_DASH, false},
+  {82, 208, 78, 30, "SETTINGS", B_NAV_SET, false},
+  {162, 208, 78, 30, "ALARMS", B_NAV_INFO, false},
+  {242, 208, 76, 30, "DISPLAY", B_NAV_DISP, false},
 };
 static const int ROW_Y[3] = {32, 80, 128};
 static const Btn setBtns[] = {
@@ -59,8 +79,15 @@ static const Btn setBtns[] = {
   {164, 175, 150, 30, "SAVE AS PSU DEFAULT", B_SAVEDEF, false},
 };
 static const Btn infoBtns[] = {
-  {214, 136, 102, 32, "TOUCH CAL", B_TCAL, false},
   {214, 172, 102, 32, "RESET kWh", B_RST_E, false},
+};
+static const int DISP_Y[4] = {32, 74, 116, 160};
+static const Btn dispBtns[] = {
+  {88, 32, 52, 38, "<", B_CV_DN, false},  {262, 32, 52, 38, ">", B_CV_UP, false},
+  {88, 74, 52, 38, "<", B_CA_DN, false},  {262, 74, 52, 38, ">", B_CA_UP, false},
+  {88, 116, 52, 38, "<", B_CW_DN, false}, {262, 116, 52, 38, ">", B_CW_UP, false},
+  {88, 160, 40, 38, "-", B_BR_DN, true},  {172, 160, 40, 38, "+", B_BR_UP, true},
+  {218, 160, 96, 38, "TOUCH CAL", B_TCAL, false},
 };
 
 // Editable values on the settings page (applied with APPLY)
@@ -98,8 +125,8 @@ static void val(const char* s, int x, int y, int font, uint16_t fg, uint16_t bg,
 
 static uint16_t stateColour(uint8_t s) {
   switch (s) {
-    case FP_STATE_NORMAL:  return C_WATT;
-    case FP_STATE_WALKIN:  return C_VOLT;
+    case FP_STATE_NORMAL:  return C_GREEN;
+    case FP_STATE_WALKIN:  return C_CYAN;
     case FP_STATE_WARNING: return C_AMBER;
     case FP_STATE_ALARM:   return C_RED;
     default:               return C_BLUE;
@@ -146,12 +173,12 @@ static void updateDash() {
   char b[24];
   bool on = s.online;
   if (on) snprintf(b, sizeof b, "%.2f", s.vOut); else strcpy(b, "--.--");
-  val(b, 150, 54, 7, C_VOLT, C_PANEL, TR_DATUM, 140);
+  val(b, 150, 54, 7, colV(), C_PANEL, TR_DATUM, 140);
   if (on) snprintf(b, sizeof b, "%.1f", s.iOut); else strcpy(b, "--.-");
-  val(b, 308, 54, 7, C_AMP, C_PANEL, TR_DATUM, 140);
+  val(b, 308, 54, 7, colA(), C_PANEL, TR_DATUM, 140);
   float w = s.vOut * s.iOut;
   if (on) snprintf(b, sizeof b, "%d", (int)lroundf(w)); else strcpy(b, "----");
-  val(b, 150, 136, 7, C_WATT, C_PANEL, TR_DATUM, 140);
+  val(b, 150, 136, 7, colW(), C_PANEL, TR_DATUM, 140);
 
   // Constant-current indicator on the amps tile
   bool inLimit = on && s.iOut >= fp.targetI() - 0.3f;
@@ -198,7 +225,7 @@ static void drawSetStatic() {
 // ---- Alarms / info page -----------------------------------------------------
 static void drawInfoStatic() {
   panel(4, 31, 204, 172, "WARNINGS / ALARMS");
-  panel(212, 31, 104, 102, "LINK");
+  panel(212, 31, 104, 138, "LINK");
   for (auto& b : infoBtns) drawBtn(b, false);
 }
 
@@ -219,7 +246,7 @@ static void updateInfo() {
   if (lines == 0) {
     const char* msg = !s.online ? "No rectifier" :
                       (s.state == FP_STATE_WARNING || s.state == FP_STATE_ALARM) ? "Reading..." : "None";
-    val(msg, 12, y, 2, s.online ? C_WATT : C_DIM, C_PANEL, TL_DATUM, 190);
+    val(msg, 12, y, 2, s.online ? C_GREEN : C_DIM, C_PANEL, TL_DATUM, 190);
     y += 16;
   }
   while (y < 196) { tft.fillRect(10, y, 194, 16, C_PANEL); y += 16; }
@@ -231,6 +258,49 @@ static void updateInfo() {
   snprintf(b, sizeof b, "TX %lu", (unsigned long)s.txFrames); val(b, 220, 82, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
   snprintf(b, sizeof b, "ERR %lu", (unsigned long)s.txErrors); val(b, 220, 98, 2, s.txErrors ? C_AMBER : C_TEXT, C_PANEL, TL_DATUM, 92);
   snprintf(b, sizeof b, "%.2f Ah", s.chargeAh);      val(b, 220, 114, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "Drops %lu", (unsigned long)s.dropouts);
+  val(b, 220, 130, 2, s.dropouts ? C_AMBER : C_TEXT, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "Boot %lu %s", (unsigned long)bootCount, resetReason);
+  val(b, 220, 146, 1, C_DIM, C_PANEL, TL_DATUM, 92);
+}
+
+// ---- Display settings page -------------------------------------------------
+static void drawDispRow(int row) {
+  int y = DISP_Y[row];
+  tft.fillRoundRect(142, y, 118, 38, 6, C_PANEL);
+  const char* sample[3] = {"53.48", "20.0", "1070"};
+  val(sample[row], 201, y + 13, 4, PALETTE[colIdx[row]].c, C_PANEL, MC_DATUM, 110);
+  val(PALETTE[colIdx[row]].name, 201, y + 31, 1, C_DIM, C_PANEL, MC_DATUM, 110);
+}
+
+static void drawBrightness() {
+  char b[8];
+  snprintf(b, sizeof b, "%u%%", brightness);
+  tft.fillRoundRect(130, 160, 40, 38, 6, C_PANEL);
+  val(b, 150, 179, 2, C_TEXT, C_PANEL, MC_DATUM, 38);
+}
+
+static void drawDispStatic() {
+  tft.setTextDatum(ML_DATUM);
+  tft.setTextColor(C_TEXT, C_BG);
+  tft.drawString("VOLTS", 6, DISP_Y[0] + 19, 2);
+  tft.drawString("AMPS", 6, DISP_Y[1] + 19, 2);
+  tft.drawString("WATTS", 6, DISP_Y[2] + 19, 2);
+  tft.drawString("BRIGHT", 6, DISP_Y[3] + 19, 2);
+  for (auto& b : dispBtns) drawBtn(b, false);
+  for (int r = 0; r < 3; r++) drawDispRow(r);
+  drawBrightness();
+}
+
+static void saveDisplayPrefs() {
+  prefs.putUChar("cV", colIdx[0]);
+  prefs.putUChar("cA", colIdx[1]);
+  prefs.putUChar("cW", colIdx[2]);
+  prefs.putUChar("bri", brightness);
+}
+
+static void applyBrightness() {
+  tft.setBrightness((uint8_t)(brightness * 255 / 100));
 }
 
 // ---- Page management --------------------------------------------------------
@@ -247,7 +317,8 @@ static void drawPage() {
   drawHeader();
   if (page == PAGE_DASH) { drawDashStatic(); updateDash(); }
   else if (page == PAGE_SET) drawSetStatic();
-  else { drawInfoStatic(); updateInfo(); }
+  else if (page == PAGE_INFO) { drawInfoStatic(); updateInfo(); }
+  else drawDispStatic();
   drawNav();
 }
 
@@ -301,9 +372,26 @@ static void onPress(BtnId id, int mult) {
       editV = fp.targetV(); editI = fp.targetI(); editOvp = fp.targetOvp();
       page = PAGE_SET; drawPage(); break;
     case B_NAV_INFO: page = PAGE_INFO; drawPage(); break;
+    case B_NAV_DISP: page = PAGE_DISP; drawPage(); break;
+    case B_CV_DN: case B_CV_UP: case B_CA_DN: case B_CA_UP: case B_CW_DN: case B_CW_UP: {
+      int row = (id - B_CV_DN) / 2;
+      int dir = ((id - B_CV_DN) % 2) ? 1 : -1;
+      colIdx[row] = (colIdx[row] + N_PALETTE + dir) % N_PALETTE;
+      saveDisplayPrefs();
+      drawDispRow(row);
+      break;
+    }
+    case B_BR_DN: case B_BR_UP: {
+      int v = brightness + (id == B_BR_UP ? 10 : -10);
+      brightness = (uint8_t)constrain(v, 10, 100);   // never fully dark
+      applyBrightness();
+      saveDisplayPrefs();
+      drawBrightness();
+      break;
+    }
     case B_APPLY:
       applySettings();
-      toast("Applied", C_WATT);
+      toast("Applied", C_GREEN);
       break;
     case B_SAVEDEF:
       if (saveDefArmedMs && millis() - saveDefArmedMs < 3000) {
@@ -335,6 +423,7 @@ static const Btn* hitTest(int x, int y) {
   for (auto& b : navBtns) if (in(b)) return &b;
   if (page == PAGE_SET) for (auto& b : setBtns) if (in(b)) return &b;
   if (page == PAGE_INFO) for (auto& b : infoBtns) if (in(b)) return &b;
+  if (page == PAGE_DISP) for (auto& b : dispBtns) if (in(b)) return &b;
   return nullptr;
 }
 
@@ -350,7 +439,7 @@ static void handleTouch() {
     if (!held) {
       const Btn* b = hitTest(x, y);
       if (!b) return;
-      if (b->id <= B_NAV_INFO) { onPress(b->id, 1); waitRelease = true; return; }
+      if (b->id <= B_NAV_DISP) { onPress(b->id, 1); waitRelease = true; return; }
       held = b;
       pressStart = lastRepeat = now;
       drawBtn(*held, true);
@@ -398,10 +487,28 @@ void setup() {
 
   tft.init();
   tft.setRotation(SCREEN_ROTATION);
-  tft.setBrightness(255);
   tft.fillScreen(C_BG);
 
   prefs.begin("fp2", false);
+  bootCount = prefs.getUInt("boots", 0) + 1;
+  prefs.putUInt("boots", bootCount);
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  resetReason = "power"; break;
+    case ESP_RST_BROWNOUT: resetReason = "BROWNOUT"; break;
+    case ESP_RST_PANIC:    resetReason = "CRASH"; break;
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      resetReason = "WATCHDOG"; break;
+    case ESP_RST_SW:       resetReason = "software"; break;
+    case ESP_RST_EXT:      resetReason = "reset btn"; break;
+    default:               resetReason = "other"; break;
+  }
+  Serial.printf("Boot #%lu, reset reason: %s\n", (unsigned long)bootCount, resetReason);
+  colIdx[0] = prefs.getUChar("cV", 0) % N_PALETTE;
+  colIdx[1] = prefs.getUChar("cA", 1) % N_PALETTE;
+  colIdx[2] = prefs.getUChar("cW", 2) % N_PALETTE;
+  brightness = constrain(prefs.getUChar("bri", 100), 10, 100);
+  applyBrightness();
 
   // Touch calibration: load it from flash, or run it on first boot, or when a
   // finger is held on the screen at power-up (escape hatch for a bad one).

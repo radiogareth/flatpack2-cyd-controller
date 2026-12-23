@@ -33,7 +33,7 @@ so your other TFT_eSPI sketches are not affected.
    * `SCREEN_ROTATION` (1 or 3) if the picture is upside down
 3. Click **Upload**. If it can't connect, hold the **BOOT** button on the CYD while "Connecting..." appears.
 4. On first boot, tap the four arrow tips to calibrate the touch screen. It's saved in flash. To redo it, use
-   **TOUCH CAL** on the ALARMS page, or hold a finger on the screen while powering up.
+   **TOUCH CAL** on the DISPLAY page, or hold a finger on the screen while powering up.
 5. Open the Serial Monitor at **115200** baud to see the status lines.
 
 Remember the power note: don't have USB plugged in while the CYD is also powered from the buck converter,

@@ -91,7 +91,7 @@ No library files need editing, because the display and touch are configured in `
 The serial monitor prints a status line every 2 s.
 
 **Touch calibration.** On the very first boot, the screen asks you to tap four arrow tips. Use a stylus if you
-have one. The result is saved in flash. To redo it, press **TOUCH CAL** on the ALARMS page. If touch is so far
+have one. The result is saved in flash. To redo it, press **TOUCH CAL** on the DISPLAY page. If touch is so far
 off that you can't reach that button, hold a finger on the screen while powering up. Until the first
 calibration is done, the controller doesn't log into the rectifier, so the rectifier stays at its own default.
 
@@ -111,7 +111,11 @@ The applied setpoints are shown under the watts.
   rectifier uses this voltage stand-alone and **when it loses the controller**. Set it to a value that is safe for your load.
 
 **ALARMS page**: decoded warning and alarm bits, plus CAN link stats (PSU ID, RX/TX frame counts,
-TX errors, Ah) and a kWh reset button. **TOUCH CAL** reruns the touch calibration.
+TX errors, Ah, **Drops** = times the status stream stopped for over 3 s), the boot count with the last reset reason
+(e.g. BROWNOUT, WATCHDOG), and a kWh reset button.
+
+**DISPLAY page**: `<` / `>` pick the colour of the big VOLTS, AMPS and WATTS readings (12 choices).
+`-` / `+` set the backlight brightness. **TOUCH CAL** reruns the touch calibration. All of it is saved in flash straight away.
 
 Limits enforced by the firmware (`Flatpack2_CYD/config.h`): 43.5–57.6 V, 1.0–41.7 A, OVP ≤ 59.5 V and always ≥ Vset + 0.5 V.
 

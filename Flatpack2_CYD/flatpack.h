@@ -28,6 +28,7 @@ struct FpStatus {
   uint32_t txFrames = 0;
   uint32_t txErrors = 0;
   bool     busOff = false;
+  uint32_t dropouts = 0;         // times the status stream stopped for > STATUS_TIMEOUT_MS
   double   energyWh = 0;         // integrated output energy since reset
   double   chargeAh = 0;
 };

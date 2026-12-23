@@ -56,7 +56,7 @@
 #define CYD_INVERT (CYD_PANEL_ST7789 ? true : false)
 #endif
 // Touch is calibrated on screen the first time the sketch runs and stored in
-// flash. To redo it: ALARMS page -> TOUCH CAL, or hold a finger on the screen
+// flash. To redo it: DISPLAY page -> TOUCH CAL, or hold a finger on the screen
 // while powering up.
 
 // Screen rotation: 1 = landscape, USB on the right. 3 = landscape flipped.

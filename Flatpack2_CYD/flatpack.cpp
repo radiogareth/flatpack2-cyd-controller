@@ -155,12 +155,16 @@ void Flatpack::handleFrame(uint32_t id, const uint8_t* d, uint8_t len) {
 }
 
 void Flatpack::poll() {
-  const uint32_t now = millis();
-
   twai_message_t m;
   while (twai_receive(&m, 0) == ESP_OK) {
     if (m.extd && !m.rtr) handleFrame(m.identifier, m.data, m.data_length_code);
   }
+
+  // Read the clock only AFTER handling frames: handleFrame() stamps
+  // lastStatusMs with millis(), and if that were later than 'now' the unsigned
+  // subtraction below would wrap to a huge value and falsely mark the
+  // rectifier offline (the "flash to OFFLINE" bug).
+  const uint32_t now = millis();
 
   // Bus health / recovery (e.g. transceiver unplugged, missing DC- reference)
   if (now - lastBusCheck_ > 500) {
@@ -175,6 +179,8 @@ void Flatpack::poll() {
 
   if (st_.online && now - st_.lastStatusMs > STATUS_TIMEOUT_MS) {
     st_.online = false;
+    st_.dropouts++;
+    Serial.println("[FP] status frames stopped - rectifier marked offline");
     st_.state = FP_STATE_OFFLINE;
   }
 
