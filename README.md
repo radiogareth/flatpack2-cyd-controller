@@ -13,7 +13,20 @@ What it does:
 * Stores the rectifier's own **default voltage**. The rectifier uses it whenever no controller is logged in.
 * Remembers the last applied settings in flash. The on-board RGB LED shows the state.
 
-> ⚠️ **Read the Safety section before wiring anything.** This involves mains voltage and a 2 kW, 40 A DC source.
+> ⚠️ **Read the Safety section and the Disclaimer before wiring anything.** This involves mains voltage and a 2 kW, 40 A DC source.
+
+**Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
+Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
+
+**Firmware 1.0 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
+
+| Version | Date | Changes |
+|---|---|---|
+| 1.0 | 2026-12-23 | First public release. Runs on a real Flatpack2 48/2000 HE. DISPLAY page (V/A/W colours, brightness, touch calibration). Fixed false OFFLINE flashes. |
+
+![Screens](docs/screens.png)
+
+*Screens rendered on a PC from the firmware's layout; on the CYD the big numbers use a 7-segment font.*
 
 ---
 
@@ -149,7 +162,6 @@ LE = little endian, dA = 0.1 A, cV = 0.01 V.
 * There is **no "output off" command** in the known protocol. The lowest you can go is 43.5 V and 1 A.
 * Mains voltage is reported in whole volts. Temperatures are in whole °C.
 * Alarm bit names come from the6p4c's table. Some names (e.g. "internal voltage" vs "inner voltage") are guesses.
-* Tested only by compiling against stub headers (see the note in the thread). **Not tested on real hardware yet.**
 
 ### Fail-safe behaviour you should know
 
@@ -160,7 +172,20 @@ Use a proper BMS and fusing.
 
 ---
 
-## 5. Safety ⚠️
+## 5. What was tested
+
+* Built in the Arduino IDE and run on an ESP32-2432S028R CYD driving a real **Flatpack2 48/2000 HE** over an
+  SN65HVD230. Login, serial auto-detect, voltage setting, the live readings, the DISPLAY page and touch calibration
+  all work. The status display stays steady; the earlier false OFFLINE flashes are fixed.
+* The CYD was powered from the rectifier's output through a 48 V to 5 V buck converter. On the tested board,
+  the three test pads on the back marked S1, S3 and S5 were 0 V, 5 V and 3.3 V. Feed 5 V to the 5 V pad (never
+  the 3.3 V one), and **check yours with a meter first**, since CYD batches differ.
+* **Not yet checked:** the current-limit scaling under a real load (see Known uncertainties), the long (60 s)
+  walk-in variant, and the alarm/warning decoding with a real alarm present.
+
+---
+
+## 6. Safety ⚠️
 
 * **Mains voltage (230 V AC) is on the rectifier's rear connector.** Make all connections with the unit
   unplugged. Use an enclosure or shelf so no live pin can be touched, and connect protective earth.
@@ -174,8 +199,30 @@ Use a proper BMS and fusing.
 * Test in this order: no load (check V with a multimeter) → small resistive load with a low current limit →
   your real load.
 
-## Credits / sources
+## Disclaimer
 
-* the6p4c, *Flatpack2 CAN protocol notes*: https://github.com/the6p4c/Flatpack2/blob/master/Protocol.md
-* endless-sphere.com thread "Ultra Compact 1800W charger + Eltek programming"
-* forum.arduino.cc thread "Eltek Flatpack2 CAN"
+This is an independent hobby project. It is **not affiliated with, endorsed by, or supported by Eltek** (now part
+of Delta Electronics). "Eltek" and "Flatpack2" are trademarks of their owners and are used here only to describe
+the hardware this works with. The CAN protocol comes from community reverse engineering, not from an official
+specification, and may be wrong or differ between firmware versions.
+
+The software and these notes are provided **as is, without any warranty**, as set out in the licence. Working
+on mains-powered equipment and high-current DC is dangerous. You use this project entirely at your own risk, and
+you are responsible for the safety of your installation, including fusing, earthing, enclosures and battery
+protection. If you are not competent to work with mains voltage, get someone who is.
+
+## Acknowledgements
+
+* **the6p4c** for the Flatpack2 CAN protocol notes: https://github.com/the6p4c/Flatpack2/blob/master/Protocol.md
+* The contributors to the endless-sphere.com thread "Ultra Compact 1800W charger + Eltek programming", who worked out
+  the login and setpoint messages, including the current limit.
+* The forum.arduino.cc thread "Eltek Flatpack2 CAN".
+* **lovyan03** for [LovyanGFX](https://github.com/lovyan03/LovyanGFX), which drives the display and touch screen.
+* The ESP32-2432S028R "Cheap Yellow Display" community, especially
+  [witnessmenow/ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display), for the board's pinout.
+* Written with the help of Claude (Anthropic).
+
+## Licence
+
+GPL-3.0 (see [LICENSE](LICENSE)). LovyanGFX is a separate library under its own licence (FreeBSD); it is not
+bundled here.

@@ -481,7 +481,7 @@ static void setLed(uint8_t state) {
 // ---- Arduino ----------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
-  Serial.println("\nFlatpack2 CYD controller");
+  Serial.println("\nFlatpack2 CYD controller, firmware " FW_VERSION " (" FW_DATE ")");
   pinMode(CYD_LED_R, OUTPUT); pinMode(CYD_LED_G, OUTPUT); pinMode(CYD_LED_B, OUTPUT);
   setLed(FP_STATE_OFFLINE);
 
