@@ -20,10 +20,11 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Firmware 1.1 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
+**Firmware 1.2 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.2 | 2026-12-23 | The **LIMIT** tag on the amps tile now lights only when the rectifier reports its own *Current limit* flag. Before, it compared the reading with the setpoint and lit falsely at low limits. |
 | 1.1 | 2026-12-23 | Header shows **CC LIMIT** when the rectifier is current limiting. README: the current limit does not act below about 43.5 V (1 A into 3 Ω gave about 14 A). |
 | 1.0 | 2026-12-23 | First public release. Runs on a real Flatpack2 48/2000 HE. DISPLAY page (V/A/W colours, brightness, touch calibration). Fixed false OFFLINE flashes. |
 
@@ -116,7 +117,7 @@ calibration is done, the controller doesn't log into the rectifier, so the recti
 ## 3. Using it
 
 **STATUS page**: large output volts, amps and watts. Mains input, intake and outlet temperature, and energy are on the
-right. A yellow **LIMIT** tag appears when the output current is at the current limit (constant-current mode).
+right. A yellow **LIMIT** tag appears when the rectifier itself reports that it is current limiting.
 The applied setpoints are shown under the watts.
 
 **SETTINGS page**:
@@ -197,6 +198,12 @@ Use a proper BMS and fusing.
 * **Current limit:** set to 1 A with a 3 Ω load, the output still delivered about 14 A. This is expected, because the
   rectifier won't go below about 43.5 V in constant current (see Known uncertainties). A limit test inside that
   window (e.g. 16 A into 3 Ω) is still to be done.
+* **Low-current test, inconclusive:** at 57 V into a nominal 50 Ω / 500 W dummy load, the output stayed at
+  56.8–56.9 V and the display read 0.7–0.8 A. If the limit was about 1 A (the exact setting wasn't noted), working limiting would
+  have pulled the voltage down, and 56.9 V into 50 Ω should be about 1.1 A. So this neither confirms the limit nor rules it out. It
+  also suggests the rectifier's current reading **under-reads at low currents** (or the load isn't exactly
+  50 Ω), so don't trust readings below a few amps for accuracy. The LIMIT tag lit in this test only because
+  of the old setpoint comparison, which v1.2 removes.
 * **Not yet checked:** the long (60 s) walk-in variant, and the alarm/warning decoding with a real alarm present.
 
 ---

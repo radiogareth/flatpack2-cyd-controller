@@ -185,7 +185,9 @@ static void updateDash() {
   val(b, 150, 136, 7, colW(), C_PANEL, TR_DATUM, 140);
 
   // Constant-current indicator on the amps tile
-  bool inLimit = on && s.iOut >= fp.targetI() - 0.3f;
+  // Only the rectifier's own "Current limit" flag counts. Comparing the
+  // reading with the setpoint lit falsely at low limits (0.7 A vs 1 A).
+  bool inLimit = on && s.state == FP_STATE_WARNING && (s.warnBits[0] & 0x80);
   val(inLimit ? "LIMIT" : "", 308, 36, 2, C_AMBER, C_PANEL, TR_DATUM, 44);
 
   snprintf(b, sizeof b, "Set %.2fV  %.1fA", fp.targetV(), fp.targetI());
