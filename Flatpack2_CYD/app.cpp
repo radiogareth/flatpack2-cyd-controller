@@ -10,17 +10,13 @@
 // ============================================================================
 #include <Arduino.h>
 #include <SPI.h>
-#include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
 #include <Preferences.h>
 #include "config.h"
-
-#if defined(ARDUINO) && !defined(USER_SETUP_LOADED) && !defined(CYD_TFT_SETUP)
-#error "TFT_eSPI is not configured for the CYD. Copy arduino/TFT_eSPI_User_Setup.h over libraries/TFT_eSPI/User_Setup.h - see arduino/README_ARDUINO.md"
-#endif
+#include "cyd_display.h"
 #include "flatpack.h"
 
-TFT_eSPI tft;
+CydDisplay tft;
 SPIClass touchSpi(VSPI);
 XPT2046_Touchscreen ts(XPT_CS, XPT_IRQ);
 Preferences prefs;
@@ -30,7 +26,7 @@ Flatpack fp;
 #define C_BG      0x0862   // near-black navy
 #define C_PANEL   0x18E4
 #define C_EDGE    0x3186
-#define C_TEXT    TFT_WHITE
+#define C_TEXT    0xFFFF
 #define C_DIM     0x8C51
 #define C_VOLT    0x07FF   // cyan
 #define C_AMP     0xFFE0   // yellow
@@ -126,7 +122,7 @@ static void drawHeader() {
   uint16_t c = stateColour(s.state);
   tft.fillRoundRect(228, 4, 88, 19, 9, c);
   tft.setTextDatum(MC_DATUM);
-  tft.setTextColor(TFT_BLACK, c);
+  tft.setTextColor(0x0000, c);
   tft.drawString(Flatpack::stateName(s.state), 272, 14, 2);
 }
 
@@ -244,7 +240,7 @@ static void updateInfo() {
 static void toast(const char* msg, uint16_t c) {
   tft.fillRoundRect(40, 90, 240, 40, 8, c);
   tft.setTextDatum(MC_DATUM);
-  tft.setTextColor(TFT_BLACK, c);
+  tft.setTextColor(0x0000, c);
   tft.drawString(msg, 160, 110, 2);
   toastUntil = millis() + 1200;
 }
@@ -402,11 +398,8 @@ void setup() {
 
   tft.init();
   tft.setRotation(SCREEN_ROTATION);
-#if CYD_2USB_BOARD
-  tft.invertDisplay(true);
-#endif
-  pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, TFT_BACKLIGHT_ON);
+  pinMode(CYD_BACKLIGHT, OUTPUT);
+  digitalWrite(CYD_BACKLIGHT, HIGH);
   tft.fillScreen(C_BG);
 
   touchSpi.begin(XPT_CLK, XPT_MISO, XPT_MOSI, XPT_CS);

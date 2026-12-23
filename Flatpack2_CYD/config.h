@@ -70,6 +70,7 @@
 #define SCREEN_ROTATION 1
 
 // ---- Misc ------------------------------------------------------------------
+#define CYD_BACKLIGHT 21
 #define CYD_LED_R 4    // on-board RGB LED (active low)
 #define CYD_LED_G 16
 #define CYD_LED_B 17

@@ -76,9 +76,9 @@ All user settings are in `Flatpack2_CYD/config.h`.
 
 ### Arduino IDE
 
-See **[arduino/README_ARDUINO.md](arduino/README_ARDUINO.md)**. In short: install the esp32 core plus the TFT_eSPI and
-XPT2046_Touchscreen libraries, copy `arduino/TFT_eSPI_User_Setup.h` over the library's `User_Setup.h`, then
-open `Flatpack2_CYD/Flatpack2_CYD.ino`, pick **ESP32 Dev Module** and upload.
+See **[arduino/README_ARDUINO.md](arduino/README_ARDUINO.md)**. In short: install the esp32 core plus the **LovyanGFX**
+and **XPT2046_Touchscreen** libraries, open `Flatpack2_CYD/Flatpack2_CYD.ino`, pick **ESP32 Dev Module** and upload.
+No library files need editing, because the display is configured in `cyd_display.h`.
 
 ### PlatformIO
 
@@ -87,7 +87,6 @@ open `Flatpack2_CYD/Flatpack2_CYD.ino`, pick **ESP32 Dev Module** and upload.
    * `cyd_ili9341` for the common single-micro-USB CYD
    * `cyd_2usb` for the USB-C + micro-USB revision (colour inversion on)
 3. Run `pio run -e cyd_ili9341 -t upload`, then `pio device monitor` (115200 baud).
-   PlatformIO sets up the display itself, so there's no library file to edit.
 
 The serial monitor prints a status line every 2 s and the raw touch coordinates. Use those to fix
 `TOUCH_X_MIN/MAX`, `TOUCH_Y_MIN/MAX` and the swap/invert flags if taps land in the wrong place.

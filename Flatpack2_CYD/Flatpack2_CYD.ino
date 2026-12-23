@@ -3,5 +3,5 @@
 // This file is intentionally empty: setup() and loop() live in app.cpp, the CAN
 // protocol in flatpack.cpp, and all user settings in config.h (same folder).
 //
-// Arduino IDE: before compiling, install the TFT_eSPI setup file for the CYD -
-// see arduino/README_ARDUINO.md in the repository.
+// Libraries (Arduino Library Manager): LovyanGFX, XPT2046_Touchscreen.
+// No library files need editing - the display is configured in cyd_display.h.
