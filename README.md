@@ -163,7 +163,9 @@ LE = little endian, dA = 0.1 A, cV = 0.01 V.
   (43.5 V / 3 Ω ≈ 14.5 A). That is this floor at work, not the limit failing, but **it does mean the limit
   cannot protect a low-resistance load or a short**. It is meant for loads that hold their own voltage in the
   rectifier's range, such as charging a 48 V battery. To see the limit work on a resistor, pick a limit between
-  43.5 V / R and Vset / R. With 3 Ω and 53.5 V, set it to 16 A, and the output should settle at about 48 V and 16 A.
+  43.5 V / R and Vset / R, and **make sure the load is rated for Vset² / R watts** (what it takes before the limit
+  acts). Example: an 18 Ω load rated for at least 200 W at 57 V, with a 2.5 A limit. That load would draw
+  3.2 A (180 W) unlimited, but it should settle at about 45 V and 2.5 A (about 110 W).
 * Current-limit scaling is deciamps (0.1 A) in bytes 0–1 of `0x05FF4004`, as in the community sketches and
   neggles' notes. It is not yet confirmed with the test above.
 * Bytes 2–3 ("measured voltage", used for remote-sense calibration) and bytes 4–5 ("desired voltage") of the
@@ -197,7 +199,8 @@ Use a proper BMS and fusing.
   the 3.3 V one), and **check yours with a meter first**, since CYD batches differ.
 * **Current limit:** set to 1 A with a 3 Ω load, the output still delivered about 14 A. This is expected, because the
   rectifier won't go below about 43.5 V in constant current (see Known uncertainties). A limit test inside that
-  window (e.g. 16 A into 3 Ω) is still to be done.
+  window (e.g. 2.5 A into 18 Ω at 57 V, with the load rated for at least 200 W) is still to be done.
+  Note that a low-resistance load sits at the 43.5 V floor: 3 Ω takes about 630 W, far more than a typical bench resistor bank.
 * **Low-current test, inconclusive:** at 57 V into a nominal 50 Ω / 500 W dummy load, the output stayed at
   56.8–56.9 V and the display read 0.7–0.8 A. If the limit was about 1 A (the exact setting wasn't noted), working limiting would
   have pulled the voltage down, and 56.9 V into 50 Ω should be about 1.1 A. So this neither confirms the limit nor rules it out. It
