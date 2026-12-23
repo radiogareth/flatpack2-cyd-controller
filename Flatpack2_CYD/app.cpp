@@ -145,10 +145,14 @@ static void drawHeader() {
   tft.setTextColor(s.busOff ? C_RED : C_DIM, C_PANEL);
   tft.drawString(buf, 88, 13, 2);
   uint16_t c = stateColour(s.state);
+  // State 0x08 with only the "Current limit" warning bit set is the rectifier
+  // running in constant current, not a fault: say so plainly.
+  bool ccOnly = s.state == FP_STATE_WARNING && s.warnBits[0] == 0x80 && s.warnBits[1] == 0 &&
+                s.alarmBits[0] == 0 && s.alarmBits[1] == 0;
   tft.fillRoundRect(228, 4, 88, 19, 9, c);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(0x0000, c);
-  tft.drawString(Flatpack::stateName(s.state), 272, 14, 2);
+  tft.drawString(ccOnly ? "CC LIMIT" : Flatpack::stateName(s.state), 272, 14, 2);
 }
 
 static void drawNav() {
@@ -546,6 +550,7 @@ void loop() {
 
   static uint32_t lastUi = 0, lastLog = 0;
   static uint8_t lastState = 0xFF;
+  static uint16_t lastFlags = 0xFFFF;
   static String lastSerial;
   static bool lastBusOff = false;
   uint32_t now = millis();
@@ -556,8 +561,9 @@ void loop() {
     lastUi = now;
     const FpStatus& s = fp.status();
     String sn = fp.serialString();
-    if (s.state != lastState || sn != lastSerial || s.busOff != lastBusOff) {
-      lastState = s.state; lastSerial = sn; lastBusOff = s.busOff;
+    uint16_t flags = (uint16_t)(s.warnBits[0] ^ (s.warnBits[1] << 8) ^ s.alarmBits[0] ^ (s.alarmBits[1] << 4));
+    if (s.state != lastState || sn != lastSerial || s.busOff != lastBusOff || flags != lastFlags) {
+      lastState = s.state; lastSerial = sn; lastBusOff = s.busOff; lastFlags = flags;
       drawHeader();
       setLed(s.state);
     }

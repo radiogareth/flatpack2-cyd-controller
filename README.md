@@ -8,6 +8,8 @@ What it does:
 
 * Logs into the rectifier over CAN and keeps the login alive. It finds the serial number by itself.
 * Sets the **output voltage**, the **current limit** and the **over-voltage protection (OVP)**, live.
+  The current limit only acts while the output can stay above about 43.5 V. It is not short-circuit protection
+  (see Known uncertainties).
 * Shows output **V / A / W**, **mains input voltage**, **intake and outlet temperatures**, energy (Wh/kWh, Ah),
   the rectifier state (Normal / Walk-in / Warning / Alarm / Offline) and decoded warning and alarm flags.
 * Stores the rectifier's own **default voltage**. The rectifier uses it whenever no controller is logged in.
@@ -18,10 +20,11 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Firmware 1.0 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
+**Firmware 1.1 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.1 | 2026-12-23 | Header shows **CC LIMIT** when the rectifier is current limiting. README: the current limit does not act below about 43.5 V (1 A into 3 Ω gave about 14 A). |
 | 1.0 | 2026-12-23 | First public release. Runs on a real Flatpack2 48/2000 HE. DISPLAY page (V/A/W colours, brightness, touch calibration). Fixed false OFFLINE flashes. |
 
 ![Screens](docs/screens.png)
@@ -151,11 +154,22 @@ LE = little endian, dA = 0.1 A, cV = 0.01 V.
 
 ### Known uncertainties (community reverse engineering, not an official Eltek spec)
 
-* **Current-limit scaling.** Bytes 0–1 of `0x05FF4004` are taken as deciamps (0.1 A). That is how the
-  community sketches use them, but they rarely say so explicitly. **Check this on the bench first**: set a few
-  amps and confirm it with a load.
-* Bytes 2–3 and 4–5 of the setpoint frame are both sent as Vset. Some write-ups label bytes 2–3 as "measured"
-  voltage. Every working sketch sends the same value in both.
+* **The current limit only works above the minimum output voltage (about 43.5 V).** The rectifier
+  will not drop its output below its minimum voltage in constant-current mode
+  ([neggles/flatpack2s2 protocol notes](https://github.com/neggles/flatpack2s2/blob/main/docs/Protocol.md)).
+  A load that draws more than the limit even at 43.5 V just gets 43.5 V and whatever current that gives.
+  **Bench test result:** with the limit set to 1 A and a 3 Ω resistor, the output went to about 14 A
+  (43.5 V / 3 Ω ≈ 14.5 A). That is this floor at work, not the limit failing, but **it does mean the limit
+  cannot protect a low-resistance load or a short**. It is meant for loads that hold their own voltage in the
+  rectifier's range, such as charging a 48 V battery. To see the limit work on a resistor, pick a limit between
+  43.5 V / R and Vset / R. With 3 Ω and 53.5 V, set it to 16 A, and the output should settle at about 48 V and 16 A.
+* Current-limit scaling is deciamps (0.1 A) in bytes 0–1 of `0x05FF4004`, as in the community sketches and
+  neggles' notes. It is not yet confirmed with the test above.
+* Bytes 2–3 ("measured voltage", used for remote-sense calibration) and bytes 4–5 ("desired voltage") of the
+  setpoint frame are both sent as Vset, as neggles' notes advise when there is no external voltage feedback.
+* Status state `0x08` is listed as "warning" by the6p4c and as "constant current" by neggles. With the
+  limit active, the rectifier raises the *Current limit* warning bit. When that is the only flag set, the header shows **CC LIMIT**
+  instead of WARNING.
 * `…4004` vs `…4005` (5 s vs 60 s walk-in) comes from forum code comments.
 * The serial number is assumed to be BCD (shows the same as the label). If auto-detect fails, enter it in
   `PSU_FIXED_SERIAL`.
@@ -180,8 +194,10 @@ Use a proper BMS and fusing.
 * The CYD was powered from the rectifier's output through a 48 V to 5 V buck converter. On the tested board,
   the three test pads on the back marked S1, S3 and S5 were 0 V, 5 V and 3.3 V. Feed 5 V to the 5 V pad (never
   the 3.3 V one), and **check yours with a meter first**, since CYD batches differ.
-* **Not yet checked:** the current-limit scaling under a real load (see Known uncertainties), the long (60 s)
-  walk-in variant, and the alarm/warning decoding with a real alarm present.
+* **Current limit:** set to 1 A with a 3 Ω load, the output still delivered about 14 A. This is expected, because the
+  rectifier won't go below about 43.5 V in constant current (see Known uncertainties). A limit test inside that
+  window (e.g. 16 A into 3 Ω) is still to be done.
+* **Not yet checked:** the long (60 s) walk-in variant, and the alarm/warning decoding with a real alarm present.
 
 ---
 
@@ -214,6 +230,7 @@ protection. If you are not competent to work with mains voltage, get someone who
 ## Acknowledgements
 
 * **the6p4c** for the Flatpack2 CAN protocol notes: https://github.com/the6p4c/Flatpack2/blob/master/Protocol.md
+* **neggles** for the flatpack2s2 protocol notes (setpoint frame layout, CC behaviour): https://github.com/neggles/flatpack2s2/blob/main/docs/Protocol.md
 * The contributors to the endless-sphere.com thread "Ultra Compact 1800W charger + Eltek programming", who worked out
   the login and setpoint messages, including the current limit.
 * The forum.arduino.cc thread "Eltek Flatpack2 CAN".

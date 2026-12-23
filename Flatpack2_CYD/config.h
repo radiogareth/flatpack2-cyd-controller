@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "1.0"
+#define FW_VERSION "1.1"
 #define FW_DATE    "2026-12-23"
 // ============================================================================
 //  User configuration - edit this file, not the sources.
