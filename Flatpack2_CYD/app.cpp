@@ -14,6 +14,10 @@
 #include <XPT2046_Touchscreen.h>
 #include <Preferences.h>
 #include "config.h"
+
+#if defined(ARDUINO) && !defined(USER_SETUP_LOADED) && !defined(CYD_TFT_SETUP)
+#error "TFT_eSPI is not configured for the CYD. Copy arduino/TFT_eSPI_User_Setup.h over libraries/TFT_eSPI/User_Setup.h - see arduino/README_ARDUINO.md"
+#endif
 #include "flatpack.h"
 
 TFT_eSPI tft;
@@ -398,7 +402,7 @@ void setup() {
 
   tft.init();
   tft.setRotation(SCREEN_ROTATION);
-#ifdef CYD_INVERT_COLOURS
+#if CYD_2USB_BOARD
   tft.invertDisplay(true);
 #endif
   pinMode(TFT_BL, OUTPUT);

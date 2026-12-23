@@ -59,6 +59,13 @@
 #define TOUCH_INVERT_X 0
 #define TOUCH_INVERT_Y 0
 
+// Board revision. 0 = original single micro-USB CYD (ILI9341).
+// 1 = dual-USB (USB-C + micro-USB) CYD: turns on colour inversion.
+// (PlatformIO's cyd_2usb environment sets this for you.)
+#ifndef CYD_2USB_BOARD
+#define CYD_2USB_BOARD 0
+#endif
+
 // Screen rotation: 1 = landscape, USB on the right. 3 = landscape flipped.
 #define SCREEN_ROTATION 1
 

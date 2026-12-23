@@ -40,7 +40,7 @@ IO21 drives the backlight, so it is not free. CN1 gives power and both CAN signa
 | IO27 | **CTX** / TXD (ESP32 output) |
 | IO22 | **CRX** / RXD (ESP32 input) |
 
-The pins can be changed in `include/config.h` (`CAN_TX_PIN`, `CAN_RX_PIN`). IO35 on P3 is input-only, so it
+The pins can be changed in `Flatpack2_CYD/config.h` (`CAN_TX_PIN`, `CAN_RX_PIN`). IO35 on P3 is input-only, so it
 works as an RX pin. If you don't use the SD card, its pins (IO5, IO18, IO19, IO23 on the TF socket) also work.
 
 ### Bus wiring
@@ -71,12 +71,23 @@ works as an RX pin. If you don't use the SD card, its pins (IO5, IO18, IO19, IO2
 
 ## 2. Building and flashing
 
+The code lives in the **`Flatpack2_CYD/`** sketch folder. The Arduino IDE and PlatformIO both build from it.
+All user settings are in `Flatpack2_CYD/config.h`.
+
+### Arduino IDE
+
+See **[arduino/README_ARDUINO.md](arduino/README_ARDUINO.md)**. In short: install the esp32 core plus the TFT_eSPI and
+XPT2046_Touchscreen libraries, copy `arduino/TFT_eSPI_User_Setup.h` over the library's `User_Setup.h`, then
+open `Flatpack2_CYD/Flatpack2_CYD.ino`, pick **ESP32 Dev Module** and upload.
+
+### PlatformIO
+
 1. Install [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
-2. Open this folder and pick the environment:
+2. Pick the environment:
    * `cyd_ili9341` for the common single-micro-USB CYD
    * `cyd_2usb` for the USB-C + micro-USB revision (colour inversion on)
-3. Check `include/config.h` (pins, limits, touch calibration).
-4. `pio run -e cyd_ili9341 -t upload`, then `pio device monitor` (115200 baud).
+3. Run `pio run -e cyd_ili9341 -t upload`, then `pio device monitor` (115200 baud).
+   PlatformIO sets up the display itself, so there's no library file to edit.
 
 The serial monitor prints a status line every 2 s and the raw touch coordinates. Use those to fix
 `TOUCH_X_MIN/MAX`, `TOUCH_Y_MIN/MAX` and the swap/invert flags if taps land in the wrong place.
@@ -99,7 +110,7 @@ The applied setpoints are shown under the watts.
 **ALARMS page**: decoded warning and alarm bits, plus CAN link stats (PSU ID, RX/TX frame counts,
 TX errors, Ah) and a kWh reset button.
 
-Limits enforced by the firmware (`config.h`): 43.5–57.6 V, 1.0–41.7 A, OVP ≤ 59.5 V and always ≥ Vset + 0.5 V.
+Limits enforced by the firmware (`Flatpack2_CYD/config.h`): 43.5–57.6 V, 1.0–41.7 A, OVP ≤ 59.5 V and always ≥ Vset + 0.5 V.
 
 ---
 
