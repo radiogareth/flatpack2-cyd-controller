@@ -43,34 +43,26 @@
 #define I_DEFAULT   10.0f
 #define OVP_DEFAULT 59.50f
 
-// ---- Touch (XPT2046 on its own SPI bus on the CYD) --------------------------
-#define XPT_IRQ  36
-#define XPT_MOSI 32
-#define XPT_MISO 39
-#define XPT_CLK  25
-#define XPT_CS   33
-// Raw touch calibration. Watch the serial monitor ("touch raw x,y") while
-// tapping the screen corners if touches land in the wrong place.
-#define TOUCH_X_MIN 200
-#define TOUCH_X_MAX 3700
-#define TOUCH_Y_MIN 240
-#define TOUCH_Y_MAX 3800
-#define TOUCH_SWAP_XY 0
-#define TOUCH_INVERT_X 0
-#define TOUCH_INVERT_Y 0
-
-// Board revision. 0 = original single micro-USB CYD (ILI9341).
-// 1 = dual-USB (USB-C + micro-USB) CYD: turns on colour inversion.
-// (PlatformIO's cyd_2usb environment sets this for you.)
-#ifndef CYD_2USB_BOARD
-#define CYD_2USB_BOARD 0
+// ---- Display / touch -------------------------------------------------------
+// Panel type. 0 = ILI9341 (original single micro-USB CYD).
+//             1 = ST7789 (many dual-USB CYDs with USB-C + micro-USB).
+// (PlatformIO's cyd_2usb environment sets this to 1 for you.)
+#ifndef CYD_PANEL_ST7789
+#define CYD_PANEL_ST7789 0
 #endif
+// Colour inversion. Default follows the panel type; flip it if a black
+// background shows up white.
+#ifndef CYD_INVERT
+#define CYD_INVERT (CYD_PANEL_ST7789 ? true : false)
+#endif
+// Touch is calibrated on screen the first time the sketch runs and stored in
+// flash. To redo it: ALARMS page -> TOUCH CAL, or hold a finger on the screen
+// while powering up.
 
 // Screen rotation: 1 = landscape, USB on the right. 3 = landscape flipped.
 #define SCREEN_ROTATION 1
 
 // ---- Misc ------------------------------------------------------------------
-#define CYD_BACKLIGHT 21
 #define CYD_LED_R 4    // on-board RGB LED (active low)
 #define CYD_LED_G 16
 #define CYD_LED_B 17

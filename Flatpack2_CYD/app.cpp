@@ -10,15 +10,12 @@
 // ============================================================================
 #include <Arduino.h>
 #include <SPI.h>
-#include <XPT2046_Touchscreen.h>
 #include <Preferences.h>
 #include "config.h"
 #include "cyd_display.h"
 #include "flatpack.h"
 
 CydDisplay tft;
-SPIClass touchSpi(VSPI);
-XPT2046_Touchscreen ts(XPT_CS, XPT_IRQ);
 Preferences prefs;
 Flatpack fp;
 
@@ -44,7 +41,7 @@ static Page page = PAGE_DASH;
 enum BtnId {
   B_NAV_DASH, B_NAV_SET, B_NAV_INFO,
   B_V_DN, B_V_UP, B_I_DN, B_I_UP, B_O_DN, B_O_UP, B_APPLY, B_SAVEDEF,
-  B_RST_E,
+  B_RST_E, B_TCAL,
 };
 struct Btn { int16_t x, y, w, h; const char* label; BtnId id; bool repeat; };
 
@@ -62,6 +59,7 @@ static const Btn setBtns[] = {
   {164, 175, 150, 30, "SAVE AS PSU DEFAULT", B_SAVEDEF, false},
 };
 static const Btn infoBtns[] = {
+  {214, 136, 102, 32, "TOUCH CAL", B_TCAL, false},
   {214, 172, 102, 32, "RESET kWh", B_RST_E, false},
 };
 
@@ -200,8 +198,8 @@ static void drawSetStatic() {
 // ---- Alarms / info page -----------------------------------------------------
 static void drawInfoStatic() {
   panel(4, 31, 204, 172, "WARNINGS / ALARMS");
-  panel(212, 31, 104, 138, "LINK");
-  drawBtn(infoBtns[0], false);
+  panel(212, 31, 104, 102, "LINK");
+  for (auto& b : infoBtns) drawBtn(b, false);
 }
 
 static void updateInfo() {
@@ -228,12 +226,11 @@ static void updateInfo() {
 
   // Link stats
   char b[24];
-  snprintf(b, sizeof b, "ID %u", s.psuId);           val(b, 220, 52, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
-  snprintf(b, sizeof b, "RX %lu", (unsigned long)s.rxFrames); val(b, 220, 70, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
-  snprintf(b, sizeof b, "TX %lu", (unsigned long)s.txFrames); val(b, 220, 88, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
-  snprintf(b, sizeof b, "ERR %lu", (unsigned long)s.txErrors); val(b, 220, 106, 2, s.txErrors ? C_AMBER : C_TEXT, C_PANEL, TL_DATUM, 92);
-  snprintf(b, sizeof b, "%.2f Ah", s.chargeAh);      val(b, 220, 124, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
-  snprintf(b, sizeof b, "OVP %.1fV", fp.targetOvp()); val(b, 220, 142, 2, C_DIM, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "ID %u", s.psuId);           val(b, 220, 50, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "RX %lu", (unsigned long)s.rxFrames); val(b, 220, 66, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "TX %lu", (unsigned long)s.txFrames); val(b, 220, 82, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "ERR %lu", (unsigned long)s.txErrors); val(b, 220, 98, 2, s.txErrors ? C_AMBER : C_TEXT, C_PANEL, TL_DATUM, 92);
+  snprintf(b, sizeof b, "%.2f Ah", s.chargeAh);      val(b, 220, 114, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
 }
 
 // ---- Page management --------------------------------------------------------
@@ -280,6 +277,23 @@ static void nudge(BtnId id, int mult) {
   for (int r = 0; r < 3; r++) drawSetRow(r);
 }
 
+// On-screen touch calibration (same method as LovyanGFX's examples). The
+// result is kept in flash so it only has to be done once.
+static void runTouchCal() {
+  uint16_t cal[8];
+  int32_t tx, ty;
+  while (tft.getTouch(&tx, &ty)) delay(20);  // wait for the finger to lift first
+  tft.fillScreen(C_BG);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(C_TEXT, C_BG);
+  tft.drawString("Touch the arrow tips accurately", 160, 110, 2);
+  tft.setTextColor(C_DIM, C_BG);
+  tft.drawString("(a stylus helps)", 160, 130, 2);
+  tft.calibrateTouch(cal, C_TEXT, C_BG, 15);
+  tft.setTouchCalibrate(cal);
+  prefs.putBytes("tcal", cal, sizeof cal);
+}
+
 static void onPress(BtnId id, int mult) {
   switch (id) {
     case B_NAV_DASH: page = PAGE_DASH; drawPage(); break;
@@ -302,31 +316,17 @@ static void onPress(BtnId id, int mult) {
       }
       break;
     case B_RST_E: fp.resetEnergy(); updateInfo(); break;
+    case B_TCAL: runTouchCal(); drawPage(); break;
     default: nudge(id, mult); break;
   }
 }
 
 // ---- Touch ------------------------------------------------------------------
 static bool readTouch(int& x, int& y) {
-  if (!ts.touched()) return false;
-  TS_Point p = ts.getPoint();
-  if (p.z < 200) return false;
-  int rx = p.x, ry = p.y;
-#if TOUCH_SWAP_XY
-  std::swap(rx, ry);
-#endif
-  x = map(rx, TOUCH_X_MIN, TOUCH_X_MAX, 0, 320);
-  y = map(ry, TOUCH_Y_MIN, TOUCH_Y_MAX, 0, 240);
-#if TOUCH_INVERT_X
-  x = 320 - x;
-#endif
-#if TOUCH_INVERT_Y
-  y = 240 - y;
-#endif
-  x = constrain(x, 0, 319);
-  y = constrain(y, 0, 239);
-  static uint32_t lastLog = 0;
-  if (millis() - lastLog > 300) { lastLog = millis(); Serial.printf("touch raw %d,%d -> %d,%d\n", p.x, p.y, x, y); }
+  int32_t tx, ty;
+  if (!tft.getTouch(&tx, &ty)) return false;
+  x = constrain((int)tx, 0, 319);
+  y = constrain((int)ty, 0, 239);
   return true;
 }
 
@@ -398,15 +398,29 @@ void setup() {
 
   tft.init();
   tft.setRotation(SCREEN_ROTATION);
-  pinMode(CYD_BACKLIGHT, OUTPUT);
-  digitalWrite(CYD_BACKLIGHT, HIGH);
+  tft.setBrightness(255);
   tft.fillScreen(C_BG);
 
-  touchSpi.begin(XPT_CLK, XPT_MISO, XPT_MOSI, XPT_CS);
-  ts.begin(touchSpi);
-  ts.setRotation(SCREEN_ROTATION);
-
   prefs.begin("fp2", false);
+
+  // Touch calibration: load it from flash, or run it on first boot, or when a
+  // finger is held on the screen at power-up (escape hatch for a bad one).
+  uint16_t cal[8];
+  int32_t tx, ty;
+  delay(300);
+  bool held = tft.getTouch(&tx, &ty);
+  if (!held && prefs.getBytesLength("tcal") == sizeof cal) {
+    prefs.getBytes("tcal", cal, sizeof cal);
+    tft.setTouchCalibrate(cal);
+  } else {
+    if (held) {
+      tft.setTextDatum(MC_DATUM);
+      tft.setTextColor(C_TEXT, C_BG);
+      tft.drawString("Release to calibrate touch", 160, 120, 2);
+      while (tft.getTouch(&tx, &ty)) delay(20);
+    }
+    runTouchCal();
+  }
   float v = prefs.getFloat("v", V_DEFAULT);
   float i = prefs.getFloat("i", I_DEFAULT);
   float o = prefs.getFloat("ovp", OVP_DEFAULT);

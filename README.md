@@ -77,19 +77,23 @@ All user settings are in `Flatpack2_CYD/config.h`.
 ### Arduino IDE
 
 See **[arduino/README_ARDUINO.md](arduino/README_ARDUINO.md)**. In short: install the esp32 core plus the **LovyanGFX**
-and **XPT2046_Touchscreen** libraries, open `Flatpack2_CYD/Flatpack2_CYD.ino`, pick **ESP32 Dev Module** and upload.
-No library files need editing, because the display is configured in `cyd_display.h`.
+library (the only one needed, since it drives the touch screen too), open `Flatpack2_CYD/Flatpack2_CYD.ino`, pick **ESP32 Dev Module** and upload.
+No library files need editing, because the display and touch are configured in `cyd_display.h`.
 
 ### PlatformIO
 
 1. Install [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
 2. Pick the environment:
    * `cyd_ili9341` for the common single-micro-USB CYD
-   * `cyd_2usb` for the USB-C + micro-USB revision (colour inversion on)
+   * `cyd_2usb` for the USB-C + micro-USB revision (ST7789 panel, colour inversion on)
 3. Run `pio run -e cyd_ili9341 -t upload`, then `pio device monitor` (115200 baud).
 
-The serial monitor prints a status line every 2 s and the raw touch coordinates. Use those to fix
-`TOUCH_X_MIN/MAX`, `TOUCH_Y_MIN/MAX` and the swap/invert flags if taps land in the wrong place.
+The serial monitor prints a status line every 2 s.
+
+**Touch calibration.** On the very first boot, the screen asks you to tap four arrow tips. Use a stylus if you
+have one. The result is saved in flash. To redo it, press **TOUCH CAL** on the ALARMS page. If touch is so far
+off that you can't reach that button, hold a finger on the screen while powering up. Until the first
+calibration is done, the controller doesn't log into the rectifier, so the rectifier stays at its own default.
 
 ---
 
@@ -107,7 +111,7 @@ The applied setpoints are shown under the watts.
   rectifier uses this voltage stand-alone and **when it loses the controller**. Set it to a value that is safe for your load.
 
 **ALARMS page**: decoded warning and alarm bits, plus CAN link stats (PSU ID, RX/TX frame counts,
-TX errors, Ah) and a kWh reset button.
+TX errors, Ah) and a kWh reset button. **TOUCH CAL** reruns the touch calibration.
 
 Limits enforced by the firmware (`Flatpack2_CYD/config.h`): 43.5–57.6 V, 1.0–41.7 A, OVP ≤ 59.5 V and always ≥ Vset + 0.5 V.
 
