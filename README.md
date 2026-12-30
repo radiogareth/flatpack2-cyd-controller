@@ -20,6 +20,15 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
+**Two versions:**
+
+| Version | Where | For |
+|---|---|---|
+| **1.4**, standalone | `main` branch | The CYD on its own: control, display, and the fast current limit. No extra hardware beyond the CAN board. |
+| **1.5**, with output switch | `output-switch` branch | Everything in 1.4, plus an **OUTPUT ON/OFF** button driving an external solid-state DC switch (e.g. W6PQL) in the DC output. |
+
+Pick the branch on GitHub (the branch menu above the file list), then **Code → Download ZIP**.
+
 **Firmware 1.4 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
