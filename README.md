@@ -167,7 +167,10 @@ LE = little endian, dA = 0.1 A, cV = 0.01 V.
   acts). Example: an 18 Ω load rated for at least 200 W at 57 V, with a 2.5 A limit. That load would draw
   3.2 A (180 W) unlimited, but it should settle at about 45 V and 2.5 A (about 110 W).
 * Current-limit scaling is deciamps (0.1 A) in bytes 0–1 of `0x05FF4004`, as in the community sketches and
-  neggles' notes. It is not yet confirmed with the test above.
+  neggles' notes. Limiting does act (see What was tested). But a 1 A setting settled at about 2.3 A, so the
+  rectifier may have a **minimum effective current limit** around 2 to 2.5 A. The voltage also ramps down
+  **slowly**, over about 15 s, which looks like the rectifier's own regulation loop or walk-in rate rather than
+  anything the firmware can change. So the limit is not a fast protection.
 * Bytes 2–3 ("measured voltage", used for remote-sense calibration) and bytes 4–5 ("desired voltage") of the
   setpoint frame are both sent as Vset, as neggles' notes advise when there is no external voltage feedback.
 * Status state `0x08` is listed as "warning" by the6p4c and as "constant current" by neggles. With the
@@ -197,15 +200,20 @@ Use a proper BMS and fusing.
 * The CYD was powered from the rectifier's output through a 48 V to 5 V buck converter. On the tested board,
   the three test pads on the back marked S1, S3 and S5 were 0 V, 5 V and 3.3 V. Feed 5 V to the 5 V pad (never
   the 3.3 V one), and **check yours with a meter first**, since CYD batches differ.
-* **Current limit:** set to 1 A with a 3 Ω load, the output still delivered about 14 A. This is expected, because the
-  rectifier won't go below about 43.5 V in constant current (see Known uncertainties). A limit test inside that
-  window (e.g. 2.5 A into 18 Ω at 57 V, with the load rated for at least 200 W) is still to be done.
-  Note that a low-resistance load sits at the 43.5 V floor: 3 Ω takes about 630 W, far more than a typical bench resistor bank.
+* **Current limit works.** Set to 57 V and 1 A with a 20 Ω / 2.4 kW immersion heater element (2.85 A
+  unlimited), the output came down and settled at **47.3 V measured (47 V on screen) and 2.3 A**. That
+  agrees with 47.3 V / 20 Ω ≈ 2.37 A, so the current reading is good at this level. It took **about 15 s** to
+  ramp down. It settled at 2.3 A rather than 1 A, well above the 43.5 V floor, which suggests a minimum
+  effective limit of around 2 to 2.5 A (still to be confirmed by a test at a limit it can reach, e.g. 2.5 A, which should give
+  about 50 V).
+* An earlier 1 A test with a 3 Ω load delivered about 14 A. This is expected, because the rectifier won't go below
+  about 43.5 V in constant current (see Known uncertainties). A low-resistance load sits at that floor: 3 Ω takes about 630 W,
+  far more than a typical bench resistor bank.
 * **Low-current test, inconclusive:** at 57 V into a nominal 50 Ω / 500 W dummy load, the output stayed at
   56.8–56.9 V and the display read 0.7–0.8 A. If the limit was about 1 A (the exact setting wasn't noted), working limiting would
   have pulled the voltage down, and 56.9 V into 50 Ω should be about 1.1 A. So this neither confirms the limit nor rules it out. It
   also suggests the rectifier's current reading **under-reads at low currents** (or the load isn't exactly
-  50 Ω), so don't trust readings below a few amps for accuracy. The LIMIT tag lit in this test only because
+  50 Ω), so treat readings around 1 A and below with caution. The later 20 Ω test read correctly at 2.3 A. The LIMIT tag lit in this test only because
   of the old setpoint comparison, which v1.2 removes.
 * **Not yet checked:** the long (60 s) walk-in variant, and the alarm/warning decoding with a real alarm present.
 
