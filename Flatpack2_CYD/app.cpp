@@ -59,7 +59,7 @@ static Page page = PAGE_DASH;
 enum BtnId {
   B_NAV_DASH, B_NAV_SET, B_NAV_INFO, B_NAV_DISP,   // same order as Page
   B_V_DN, B_V_UP, B_I_DN, B_I_UP, B_O_DN, B_O_UP, B_APPLY, B_SAVEDEF,
-  B_RST_E, B_TCAL,
+  B_RST_E, B_TCAL, B_ASSIST,
   B_CV_DN, B_CV_UP, B_CA_DN, B_CA_UP, B_CW_DN, B_CW_UP, B_BR_DN, B_BR_UP,
 };
 struct Btn { int16_t x, y, w, h; const char* label; BtnId id; bool repeat; };
@@ -70,13 +70,14 @@ static const Btn navBtns[] = {
   {162, 208, 78, 30, "ALARMS", B_NAV_INFO, false},
   {242, 208, 76, 30, "DISPLAY", B_NAV_DISP, false},
 };
-static const int ROW_Y[3] = {32, 80, 128};
+static const int ROW_Y[3] = {30, 70, 110};
 static const Btn setBtns[] = {
-  {88, 32, 52, 42, "-", B_V_DN, true},  {262, 32, 52, 42, "+", B_V_UP, true},
-  {88, 80, 52, 42, "-", B_I_DN, true},  {262, 80, 52, 42, "+", B_I_UP, true},
-  {88, 128, 52, 42, "-", B_O_DN, true}, {262, 128, 52, 42, "+", B_O_UP, true},
-  {6, 175, 150, 30, "APPLY", B_APPLY, false},
-  {164, 175, 150, 30, "SAVE AS PSU DEFAULT", B_SAVEDEF, false},
+  {88, 30, 52, 38, "-", B_V_DN, true},  {262, 30, 52, 38, "+", B_V_UP, true},
+  {88, 70, 52, 38, "-", B_I_DN, true},  {262, 70, 52, 38, "+", B_I_UP, true},
+  {88, 110, 52, 38, "-", B_O_DN, true}, {262, 110, 52, 38, "+", B_O_UP, true},
+  {214, 151, 100, 24, "", B_ASSIST, false},          // label drawn by drawAssistBtn()
+  {6, 178, 150, 27, "APPLY", B_APPLY, false},
+  {164, 178, 150, 27, "SAVE AS PSU DEFAULT", B_SAVEDEF, false},
 };
 static const Btn infoBtns[] = {
   {214, 172, 102, 32, "RESET kWh", B_RST_E, false},
@@ -176,21 +177,26 @@ static void updateDash() {
   const FpStatus& s = fp.status();
   char b[24];
   bool on = s.online;
-  if (on) snprintf(b, sizeof b, "%.2f", s.vOut); else strcpy(b, "--.--");
+  const float vShown = s.vOut + VOUT_DISPLAY_OFFSET;   // display-only calibration
+  if (on) snprintf(b, sizeof b, "%.2f", vShown); else strcpy(b, "--.--");
   val(b, 150, 54, 7, colV(), C_PANEL, TR_DATUM, 140);
   if (on) snprintf(b, sizeof b, "%.1f", s.iOut); else strcpy(b, "--.-");
   val(b, 308, 54, 7, colA(), C_PANEL, TR_DATUM, 140);
-  float w = s.vOut * s.iOut;
+  float w = vShown * s.iOut;
   if (on) snprintf(b, sizeof b, "%d", (int)lroundf(w)); else strcpy(b, "----");
   val(b, 150, 136, 7, colW(), C_PANEL, TR_DATUM, 140);
 
   // Constant-current indicator on the amps tile
   // Only the rectifier's own "Current limit" flag counts. Comparing the
   // reading with the setpoint lit falsely at low limits (0.7 A vs 1 A).
-  bool inLimit = on && s.state == FP_STATE_WARNING && (s.warnBits[0] & 0x80);
+  // The fast-limit assist pulling the voltage down also counts.
+  bool inLimit = on && ((s.state == FP_STATE_WARNING && (s.warnBits[0] & 0x80)) || fp.assistActive());
   val(inLimit ? "LIMIT" : "", 308, 36, 2, C_AMBER, C_PANEL, TR_DATUM, 44);
 
-  snprintf(b, sizeof b, "Set %.2fV  %.1fA", fp.targetV(), fp.targetI());
+  if (fp.assistActive())
+    snprintf(b, sizeof b, "Fast limit: %.1f V", fp.commandV() + VOUT_DISPLAY_OFFSET);
+  else
+    snprintf(b, sizeof b, "Set %.2fV  %.1fA", fp.targetV(), fp.targetI());
   val(b, 12, 186, 2, C_DIM, C_PANEL, TL_DATUM, 140);
 
   if (on) snprintf(b, sizeof b, "%u V~", s.vIn); else strcpy(b, "--");
@@ -205,6 +211,12 @@ static void updateDash() {
 }
 
 // ---- Settings page ----------------------------------------------------------
+static void drawAssistBtn(bool down) {
+  Btn b = setBtns[6];
+  b.label = fp.assist() ? "ON" : "OFF";
+  drawBtn(b, down, fp.assist() ? 0x0320 : C_BTN);
+}
+
 static void drawSetRow(int row) {
   float v[3] = {editV, editI, editOvp};
   float applied[3] = {fp.targetV(), fp.targetI(), fp.targetOvp()};
@@ -213,18 +225,22 @@ static void drawSetRow(int row) {
   if (row == 1) snprintf(b, sizeof b, "%.1f A", v[row]);
   else snprintf(b, sizeof b, "%.2f V", v[row]);
   bool pending = fabsf(v[row] - applied[row]) > 0.001f;
-  tft.fillRoundRect(142, y, 118, 42, 6, C_PANEL);
-  val(b, 201, y + 22, 4, pending ? C_AMBER : C_TEXT, C_PANEL, MC_DATUM, 110);
+  tft.fillRoundRect(142, y, 118, 38, 6, C_PANEL);
+  val(b, 201, y + 20, 4, pending ? C_AMBER : C_TEXT, C_PANEL, MC_DATUM, 110);
 }
 
 static void drawSetStatic() {
   tft.setTextDatum(ML_DATUM);
   tft.setTextColor(C_TEXT, C_BG);
-  tft.drawString("VOLTAGE", 6, ROW_Y[0] + 21, 2);
-  tft.drawString("CURRENT", 6, ROW_Y[1] + 13, 2);
-  tft.drawString("LIMIT", 6, ROW_Y[1] + 29, 2);
-  tft.drawString("OVP", 6, ROW_Y[2] + 21, 2);
-  for (auto& b : setBtns) drawBtn(b, false, b.id == B_APPLY ? 0x0320 : (b.id == B_SAVEDEF ? 0x6000 : C_BTN));
+  tft.drawString("VOLTAGE", 6, ROW_Y[0] + 19, 2);
+  tft.drawString("CURRENT", 6, ROW_Y[1] + 11, 2);
+  tft.drawString("LIMIT", 6, ROW_Y[1] + 27, 2);
+  tft.drawString("OVP", 6, ROW_Y[2] + 19, 2);
+  tft.drawString("FAST CURRENT LIMIT", 6, 163, 2);
+  for (auto& b : setBtns) {
+    if (b.id == B_ASSIST) drawAssistBtn(false);
+    else drawBtn(b, false, b.id == B_APPLY ? 0x0320 : (b.id == B_SAVEDEF ? 0x6000 : C_BTN));
+  }
   for (int r = 0; r < 3; r++) drawSetRow(r);
 }
 
@@ -395,6 +411,11 @@ static void onPress(BtnId id, int mult) {
       drawBrightness();
       break;
     }
+    case B_ASSIST:
+      fp.setAssist(!fp.assist());
+      prefs.putUChar("ccA", fp.assist() ? 1 : 0);
+      drawAssistBtn(true);
+      break;
     case B_APPLY:
       applySettings();
       toast("Applied", C_GREEN);
@@ -461,8 +482,11 @@ static void handleTouch() {
     waitRelease = false;
     if (held) {
       if (!toastUntil) {
-        uint16_t fill = held->id == B_APPLY ? 0x0320 : (held->id == B_SAVEDEF ? 0x6000 : C_BTN);
-        drawBtn(*held, false, fill);
+        if (held->id == B_ASSIST) drawAssistBtn(false);
+        else {
+          uint16_t fill = held->id == B_APPLY ? 0x0320 : (held->id == B_SAVEDEF ? 0x6000 : C_BTN);
+          drawBtn(*held, false, fill);
+        }
       }
       held = nullptr;
     }
@@ -514,6 +538,7 @@ void setup() {
   colIdx[1] = prefs.getUChar("cA", 1) % N_PALETTE;
   colIdx[2] = prefs.getUChar("cW", 2) % N_PALETTE;
   brightness = constrain(prefs.getUChar("bri", 100), 10, 100);
+  fp.setAssist(prefs.getUChar("ccA", CC_ASSIST_DEFAULT) != 0);
   applyBrightness();
 
   // Touch calibration: load it from flash, or run it on first boot, or when a

@@ -43,6 +43,14 @@ public:
   const FpStatus& status() const { return st_; }
   String serialString() const;
 
+  // Fast CC assist: when the measured current is over the limit, the
+  // controller lowers the voltage setpoint itself (the rectifier follows a
+  // voltage change almost instantly, but its own current limit is slow).
+  void setAssist(bool on) { assist_ = on; }
+  bool assist() const { return assist_; }
+  bool assistActive() const { return assist_ && cmdV_ < tgtV_ - 0.05f; }
+  float commandV() const { return cmdV_; }
+
   float targetV() const { return tgtV_; }
   float targetI() const { return tgtI_; }
   float targetOvp() const { return tgtOvp_; }
@@ -55,6 +63,7 @@ private:
   bool send(uint32_t id, const uint8_t* d, uint8_t len);
   void sendLogin();
   void sendSetpoints();
+  void runAssist();
   void sendAlarmRequest(bool alarms);
   void setSerial(const uint8_t* s);
 
@@ -62,6 +71,10 @@ private:
   float tgtV_ = 0, tgtI_ = 0, tgtOvp_ = 0;
   bool  targetsValid_ = false;
   bool  targetsDirty_ = false;
+  bool  assist_ = false;
+  float cmdV_ = 0;             // voltage actually sent (= tgtV_ unless the assist is acting)
+  bool  cmdDirty_ = false;
+  bool  newStatus_ = false;
   uint32_t lastRefresh_ = 0;
   uint32_t lastAlarmReq_ = 0;
   bool  alarmReqToggle_ = false;

@@ -57,6 +57,7 @@ void Flatpack::setTargets(float v, float a, float ovp) {
   a = constrain(a, I_MIN, I_MAX);
   ovp = constrain(ovp, v + OVP_MARGIN, OVP_MAX);
   tgtV_ = v; tgtI_ = a; tgtOvp_ = ovp;
+  cmdV_ = v;   // start from the new setpoint; the assist pulls it down again if needed
   targetsValid_ = true;
   targetsDirty_ = true;
 }
@@ -85,8 +86,8 @@ void Flatpack::sendSetpoints() {
   if (!targetsValid_) return;
   uint8_t d[8];
   put16(d + 0, (uint16_t)lroundf(tgtI_ * 10.0f));
-  put16(d + 2, (uint16_t)lroundf(tgtV_ * 100.0f));
-  put16(d + 4, (uint16_t)lroundf(tgtV_ * 100.0f));
+  put16(d + 2, (uint16_t)lroundf(cmdV_ * 100.0f));
+  put16(d + 4, (uint16_t)lroundf(cmdV_ * 100.0f));
   put16(d + 6, (uint16_t)lroundf(tgtOvp_ * 100.0f));
   send(FP_WALKIN_LONG ? 0x05FF4005UL : 0x05FF4004UL, d, 8);
 }
@@ -125,6 +126,7 @@ void Flatpack::handleFrame(uint32_t id, const uint8_t* d, uint8_t len) {
     st_.vIn = le16(d + 5);
     st_.tOutlet = (int8_t)d[7];
     st_.lastStatusMs = millis();
+    newStatus_ = true;
     st_.online = true;
     if (st_.state == FP_STATE_NORMAL || st_.state == FP_STATE_WALKIN) {
       memset(st_.warnBits, 0, 2);
@@ -190,6 +192,17 @@ void Flatpack::poll() {
     sendLogin();
     sendSetpoints();
     targetsDirty_ = false;
+    cmdDirty_ = false;
+  }
+
+  // CC assist runs once per status frame (about 5 per second)
+  if (newStatus_) {
+    newStatus_ = false;
+    runAssist();
+  }
+  if (cmdDirty_ && st_.haveSerial) {
+    cmdDirty_ = false;
+    sendSetpoints();
   }
 
   // Ask for warning / alarm details while the rectifier flags one
@@ -207,6 +220,29 @@ void Flatpack::poll() {
     st_.energyWh += st_.vOut * st_.iOut * dt;
     st_.chargeAh += st_.iOut * dt;
   }
+}
+
+// Software helper for the slow built-in current limit. Proportional step on
+// the current error, using the load's apparent resistance (V/I) to turn amps
+// into volts, with half gain and step limits to avoid hunting. The
+// rectifier's own limit stays set to the same value as a backstop.
+void Flatpack::runAssist() {
+  if (!assist_ || !st_.online || !targetsValid_) {
+    if (fabsf(cmdV_ - tgtV_) >= 0.01f) { cmdV_ = tgtV_; cmdDirty_ = true; }
+    return;
+  }
+  const float i = st_.iOut, v = st_.vOut;
+  const float err = i - tgtI_;                       // + = over the limit
+  const float r = (i > 0.2f) ? v / i : 1000.0f;      // apparent load resistance
+  float newV = cmdV_;
+  if (err > CC_ASSIST_DEADBAND) {
+    newV -= constrain(err * r * 0.5f, 0.02f, CC_ASSIST_MAX_DOWN);
+  } else if (err < -CC_ASSIST_DEADBAND && cmdV_ < tgtV_) {
+    // Climb back towards the user's voltage, faster if the load has gone
+    newV += (i < 0.1f) ? CC_ASSIST_MAX_UP * 2 : constrain(-err * r * 0.5f, 0.02f, CC_ASSIST_MAX_UP);
+  }
+  newV = constrain(newV, V_MIN, tgtV_);
+  if (fabsf(newV - cmdV_) >= 0.01f) { cmdV_ = newV; cmdDirty_ = true; }
 }
 
 const char* Flatpack::warnName(int field, int bit) {

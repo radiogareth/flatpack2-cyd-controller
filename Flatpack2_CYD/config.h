@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "1.2"
+#define FW_VERSION "1.3"
 #define FW_DATE    "2026-12-23"
 // ============================================================================
 //  User configuration - edit this file, not the sources.
@@ -39,6 +39,20 @@
 #define I_MAX     41.7f
 #define OVP_MAX   59.5f
 #define OVP_MARGIN 0.5f   // OVP is always kept at least this far above Vset
+
+// Display-only voltage calibration: added to the rectifier's own voltage
+// reading on the STATUS page (and used for watts). Set it so the screen matches
+// a good meter. It does not change the output voltage.
+#define VOUT_DISPLAY_OFFSET 0.30f
+
+// Fast CC assist (SETTINGS page toggle). When on, the controller lowers the
+// voltage setpoint itself whenever the measured current is over the limit,
+// because the rectifier's own current limit takes 10-15 s to pull down.
+// Steps are per status frame (~5 per second).
+#define CC_ASSIST_DEFAULT   0      // 0 = off on first boot
+#define CC_ASSIST_DEADBAND  0.1f   // A - no correction within this of the limit
+#define CC_ASSIST_MAX_DOWN  1.0f   // V - largest step down per frame
+#define CC_ASSIST_MAX_UP    0.5f   // V - largest step back up per frame (x2 with no load)
 
 // Values used on very first boot (afterwards the last applied values are
 // remembered in flash).

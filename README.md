@@ -20,10 +20,11 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Firmware 1.2 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
+**Firmware 1.3 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.3 | 2026-12-30 | **Fast current limit** option (SETTINGS page, off by default): the CYD lowers the voltage itself when the current is over the limit, instead of waiting 10–15 s for the rectifier. Display-only voltage offset (`VOUT_DISPLAY_OFFSET`, default +0.30 V) so the screen matches a meter. |
 | 1.2 | 2026-12-23 | The **LIMIT** tag on the amps tile now lights only when the rectifier reports its own *Current limit* flag. Before, it compared the reading with the setpoint and lit falsely at low limits. |
 | 1.1 | 2026-12-23 | Header shows **CC LIMIT** when the rectifier is current limiting. README: the current limit does not act below about 43.5 V (1 A into 3 Ω gave about 14 A). |
 | 1.0 | 2026-12-23 | First public release. Runs on a real Flatpack2 48/2000 HE. DISPLAY page (V/A/W colours, brightness, touch calibration). Fixed false OFFLINE flashes. |
@@ -124,6 +125,17 @@ The applied setpoints are shown under the watts.
 * `-` / `+` change the voltage (0.1 V steps), the current limit (0.5 A steps) and OVP (0.1 V). Hold a button to repeat. After 2.5 s
   it steps 5x faster. Edited values turn **amber** until you press **APPLY**.
 * **APPLY** sends the values straight away, re-sends them every 5 s, and saves them to flash.
+* **FAST CURRENT LIMIT ON/OFF** (off by default, saved in flash). The rectifier's own current limit takes 10–15 s
+  to pull the voltage down, but it follows a *voltage* change almost instantly. With this on, the CYD lowers the
+  voltage setpoint itself whenever the measured current is over the limit, then raises it again (about 2.5 V/s, or
+  5 V/s with no load) when the current drops. The rectifier's own limit stays set to the same value as a backstop.
+  While it is acting, the amps tile shows **LIMIT** and the STATUS page shows *Fast limit: xx.x V*. Things to know:
+  * It works on the rectifier's current reading, which may read 0.2 to 0.3 A low, so the real current can sit a little above the limit.
+  * Near the limit, the voltage may wobble slightly as the two loops interact. Tune `CC_ASSIST_*` in config.h if it hunts.
+  * When the load is removed, it takes a few seconds to climb back to your set voltage.
+  * It is **not** fast protection. If the CYD resets or loses CAN, the rectifier goes back to its default voltage
+    and full current limit.
+  * It is **not yet tested on hardware.**
 * **SAVE AS PSU DEFAULT** needs two taps. It writes the current *voltage* into the rectifier's own memory. The
   rectifier uses this voltage stand-alone and **when it loses the controller**. Set it to a value that is safe for your load.
 
@@ -212,6 +224,9 @@ Use a proper BMS and fusing.
   the real current is a little above the limit you set. This rests on the resistance measurement, and a check with an
   ammeter in series is still to be done.
 * The CYD's voltage reading (from the rectifier) is about **0.3 V below** an external meter at the load.
+  v1.3 adds `VOUT_DISPLAY_OFFSET` (default +0.30 V, display only) to correct this.
+* The rectifier follows a **voltage** setpoint change (57 V → 50 V) almost instantly after APPLY. That is the basis
+  for the fast current limit option.
 * An earlier 1 A test with a 3 Ω load delivered about 14 A. This is expected, because the rectifier won't go below
   about 43.5 V in constant current (see Known uncertainties). A low-resistance load sits at that floor: 3 Ω takes about 630 W,
   far more than a typical bench resistor bank.
