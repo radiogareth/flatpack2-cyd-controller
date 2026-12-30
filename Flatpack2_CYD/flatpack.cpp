@@ -121,7 +121,10 @@ void Flatpack::handleFrame(uint32_t id, const uint8_t* d, uint8_t len) {
     st_.psuId = mid;
     st_.state = id & 0xFF;
     st_.tIntake = (int8_t)d[0];
-    st_.iOut = le16(d + 1) / 10.0f;
+    st_.iOutRaw = le16(d + 1) / 10.0f;
+    // Calibration: the rectifier reads low. The offset is only added when it
+    // reports some current, so no load still shows 0.0 A.
+    st_.iOut = (st_.iOutRaw > 0.05f) ? st_.iOutRaw + IOUT_OFFSET : 0.0f;
     st_.vOut = le16(d + 3) / 100.0f;
     st_.vIn = le16(d + 5);
     st_.tOutlet = (int8_t)d[7];

@@ -601,8 +601,8 @@ void loop() {
   if (now - lastLog > 2000) {
     lastLog = now;
     const FpStatus& s = fp.status();
-    Serial.printf("[FP] %s  %.2fV %.1fA %.0fW  in %uV  T %d/%d C  set %.2fV %.1fA ovp %.2fV  rx %lu tx %lu err %lu\n",
-                  Flatpack::stateName(s.state), s.vOut, s.iOut, s.vOut * s.iOut, s.vIn, s.tIntake, s.tOutlet,
+    Serial.printf("[FP] %s  %.2fV %.1fA(raw %.1f) %.0fW  in %uV  T %d/%d C  set %.2fV %.1fA ovp %.2fV  rx %lu tx %lu err %lu\n",
+                  Flatpack::stateName(s.state), s.vOut, s.iOut, s.iOutRaw, s.vOut * s.iOut, s.vIn, s.tIntake, s.tOutlet,
                   fp.targetV(), fp.targetI(), fp.targetOvp(),
                   (unsigned long)s.rxFrames, (unsigned long)s.txFrames, (unsigned long)s.txErrors);
   }

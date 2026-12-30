@@ -20,10 +20,11 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Firmware 1.3 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
+**Firmware 1.4 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.4 | 2026-12-30 | Current calibration `IOUT_OFFSET` (default +0.20 A), added only when the rectifier reports current, and used by the display, watts, energy and the fast current limit. |
 | 1.3 | 2026-12-30 | **Fast current limit** option (SETTINGS page, off by default): the CYD lowers the voltage itself when the current is over the limit, instead of waiting 10–15 s for the rectifier. Display-only voltage offset (`VOUT_DISPLAY_OFFSET`, default +0.30 V) so the screen matches a meter. |
 | 1.2 | 2026-12-23 | The **LIMIT** tag on the amps tile now lights only when the rectifier reports its own *Current limit* flag. Before, it compared the reading with the setpoint and lit falsely at low limits. |
 | 1.1 | 2026-12-23 | Header shows **CC LIMIT** when the rectifier is current limiting. README: the current limit does not act below about 43.5 V (1 A into 3 Ω gave about 14 A). |
@@ -130,7 +131,7 @@ The applied setpoints are shown under the watts.
   voltage setpoint itself whenever the measured current is over the limit, then raises it again (about 2.5 V/s, or
   5 V/s with no load) when the current drops. The rectifier's own limit stays set to the same value as a backstop.
   While it is acting, the amps tile shows **LIMIT** and the STATUS page shows *Fast limit: xx.x V*. Things to know:
-  * It works on the rectifier's current reading, which may read 0.2 to 0.3 A low, so the real current can sit a little above the limit.
+  * It works on the corrected current reading (see `IOUT_OFFSET`), so its accuracy depends on that calibration.
   * Near the limit, the voltage may wobble slightly as the two loops interact. Tune `CC_ASSIST_*` in config.h if it hunts.
   * When the load is removed, it takes a few seconds to climb back to your set voltage.
   * It is **not** fast protection. If the CYD resets or loses CAN, the rectifier goes back to its default voltage
@@ -219,6 +220,9 @@ Use a proper BMS and fusing.
   limit of around 2 to 2.5 A.
 * **A 2.5 A limit holds:** on the same element at 57 V, it settled at **48.9 V (external meter) with 2.5 A shown**,
   again taking several seconds to ramp down.
+* **Ammeter check:** a series ammeter read **3.0 A** while the CYD showed **2.8 A**, so the rectifier reads about
+  0.2 A low at that level. v1.4 adds `IOUT_OFFSET` (+0.20 A) to correct it. This is a single reading, so it isn't known
+  yet whether the error is a fixed offset or a percentage. Check it at a higher current and adjust it if needed.
 * **The current reading may be low.** With the element at 18 Ω hot, those two results work out at about 2.6 A and
   2.7 A, which is 0.2 to 0.3 A more than shown. The 50 Ω test below was low in the same direction. If that's right,
   the real current is a little above the limit you set. This rests on the resistance measurement, and a check with an

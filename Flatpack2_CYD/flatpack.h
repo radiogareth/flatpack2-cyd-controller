@@ -17,7 +17,8 @@ struct FpStatus {
   uint8_t  psuId = 0;            // ID the rectifier reports in its status frames
   uint8_t  state = FP_STATE_OFFLINE;
   float    vOut = 0;             // V
-  float    iOut = 0;             // A
+  float    iOut = 0;             // A, corrected with IOUT_OFFSET (used everywhere)
+  float    iOutRaw = 0;          // A, as reported by the rectifier
   uint16_t vIn = 0;              // V AC (mains)
   int8_t   tIntake = 0;          // degC
   int8_t   tOutlet = 0;          // degC

@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "1.3"
+#define FW_VERSION "1.4"
 #define FW_DATE    "2026-12-23"
 // ============================================================================
 //  User configuration - edit this file, not the sources.
@@ -44,6 +44,12 @@
 // reading on the STATUS page (and used for watts). Set it so the screen matches
 // a good meter. It does not change the output voltage.
 #define VOUT_DISPLAY_OFFSET 0.30f
+
+// Current calibration: added to the rectifier's current reading whenever it
+// reports any current (no load still shows 0.0 A). Unlike the voltage offset,
+// this IS used by the fast current limit, the watts and the energy totals.
+// Measured on the tested unit: 3.0 A on an ammeter with 2.8 A reported.
+#define IOUT_OFFSET 0.20f
 
 // Fast CC assist (SETTINGS page toggle). When on, the controller lowers the
 // voltage setpoint itself whenever the measured current is over the limit,
