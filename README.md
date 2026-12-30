@@ -20,6 +20,15 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
+**Two versions:**
+
+| Version | Where | For |
+|---|---|---|
+| **1.4**, standalone | `main` branch | The CYD on its own: control, display, and the fast current limit. No extra hardware beyond the CAN board. |
+| **1.5**, with output switch | `output-switch` branch | Everything in 1.4, plus an **OUTPUT ON/OFF** button driving an external solid-state DC switch (e.g. W6PQL) in the DC output. |
+
+Pick the branch on GitHub (the branch menu above the file list), then **Code → Download ZIP**.
+
 **Firmware 1.5 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
@@ -100,10 +109,17 @@ output button drives an **external solid-state DC switch** in the DC output, suc
  Flatpack2 DC- ─────────────────────────────────────────────────► load -
 ```
 
-Drive the ON port through an **optocoupler rated for well above the supply voltage**: a **TLP785 GB-rank** (80 V,
-CTR 100–600 % at 5 mA) or an **SFH617A-3** (70 V, CTR 100–200 %). Both are 4-pin DIPs with the same pinout. A plain
-PC817 is *not* suitable: it's only rated for 35 V, and the ON port may sit near the 57 V supply when open. An unranked
-PC817 is also only guaranteed 50 % CTR, which may not sink the 5 mA the switch needs.
+**Choosing the switch.** For 44–50 V use, the standard W6PQL kit on its **48 V setting** (about 35–58 V) is fine,
+within its current rating (the base board is quoted at 30 A; use the bigger version above that). Allow for the
+Flatpack2's **stored default voltage** too (often 53.5 V), which it returns to if the CYD stops talking. Lower the
+**OVP** on the SETTINGS page to about **57 V** to keep the switch inside its range.
+
+**Driving the ON port.** The port may sit near the supply voltage when open, so whatever pulls it to ground must be
+rated for well above 57 V. Use one of these three options:
+
+**A. High-voltage optocoupler (isolated, simplest).** Use a **TLP785 GB-rank** (80 V, CTR 100–600 %) or an
+**SFH617A-3** (70 V, CTR 100–200 %). A plain PC817 is *not* suitable: it's rated for 35 V, and an unranked one only
+guarantees 50 % CTR.
 
 | From | To |
 |---|---|
@@ -112,12 +128,23 @@ PC817 is also only guaranteed 50 % CTR, which may not sink the 5 mA the switch n
 | Opto pin 4 (collector) | DC switch **ON** port |
 | Opto pin 3 (emitter) | DC switch ground (the terminal its ON port is grounded to) |
 
-* With this wiring, **IO17 LOW = output ON** (`OUTPUT_SWITCH_ACTIVE_LOW 1`, the default). 220 Ω gives about 9 mA
-  through the opto LED, so even at 100 % CTR it sinks well over the switch's 5 mA. The CYD's blue LED also lights
-  while the output is on. While the ESP32 is resetting, the pin floats and the opto stays off.
-* **Measure the ON port's open-circuit voltage** to the switch's ground before connecting, and check it's within the opto's rating.
-* To use an NPN transistor instead, set `OUTPUT_SWITCH_ACTIVE_LOW 0`. Wire IO17 → 1 kΩ → base, 10 kΩ base to GND,
-  and the collector to the ON port. This only works if the switch's ground is the same as DC- (the CYD's ground).
+Set `OUTPUT_SWITCH_ACTIVE_LOW 1` (the default). 220 Ω gives about 9 mA through the LED, so it sinks well over the
+switch's 5 mA. The blue on-board LED lights while the output is on.
+
+**B. 2N5551 transistor (no opto).** This needs the switch's ground to be the same as DC-, which is also the CYD's ground
+when the CYD is powered from the Flatpack2 through the buck. Wire IO17 → 1 kΩ → 2N5551 base, 10 kΩ from base to
+emitter, emitter to GND/DC-, and collector to the **ON** port. The 2N5551 is rated for 160 V. Set
+`OUTPUT_SWITCH_ACTIVE_LOW 0` (HIGH = on). The 10 kΩ keeps it off while the ESP32 boots. The blue LED glows while the
+output is *off*.
+
+**C. Any opto you have (e.g. a PC817) plus a 2N5551.** Wire the LED side as in A (3V3 → 220 Ω → pin 1, pin 2 → IO17).
+Connect opto pin 4 to CYD 3V3, and opto pin 3 → 1 kΩ → 2N5551 base, with 10 kΩ from base to emitter. The 2N5551
+emitter goes to GND/DC- and its collector to the **ON** port. The opto then only ever sees 3.3 V. Like B, this needs
+the switch's ground to be the same as DC-, so the opto gives **no isolation** here. Keep `OUTPUT_SWITCH_ACTIVE_LOW 1`.
+
+**For all three:** measure the ON port's open-circuit voltage to the switch's ground before connecting. While the
+ESP32 is resetting, the output stays off.
+
 * No switch fitted? Set `OUTPUT_SWITCH_PIN -1` in config.h, and the button disappears.
 * The output always starts **OFF** at power-up or after a reset. Switching **ON** needs two taps within 3 s.
   **OFF** is a single tap.
