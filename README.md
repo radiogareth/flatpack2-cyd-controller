@@ -204,8 +204,10 @@ Use a proper BMS and fusing.
   unlimited), the output came down and settled at **47.3 V measured (47 V on screen) and 2.3 A**. That
   agrees with 47.3 V / 20 Ω ≈ 2.37 A, so the current reading is good at this level. It took **about 15 s** to
   ramp down. It settled at 2.3 A rather than 1 A, well above the 43.5 V floor, which suggests a minimum
-  effective limit of around 2 to 2.5 A (still to be confirmed by a test at a limit it can reach, e.g. 2.5 A, which should give
-  about 50 V).
+  effective limit of around 2 to 2.5 A.
+* **A 2.5 A limit holds accurately:** on the same 20 Ω element at 57 V, it settled at **48.9 V (external meter)
+  and 2.5 A** (48.9 V / 20 Ω ≈ 2.45 A), again taking several seconds to ramp down.
+* The CYD's voltage reading (from the rectifier) is about **0.3 V below** an external meter at the load.
 * An earlier 1 A test with a 3 Ω load delivered about 14 A. This is expected, because the rectifier won't go below
   about 43.5 V in constant current (see Known uncertainties). A low-resistance load sits at that floor: 3 Ω takes about 630 W,
   far more than a typical bench resistor bank.
