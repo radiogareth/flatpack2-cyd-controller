@@ -43,6 +43,8 @@ Pick the branch on GitHub (the branch menu above the file list), then **Code →
 
 *Screens rendered on a PC from the firmware's layout; on the CYD the big numbers use a 7-segment font.*
 
+**One-page summary:** [contest summary sheet (PDF)](docs/contest-summary.pdf), made for the Surrey Radio Contact Club construction contest.
+
 ---
 
 ## 1. Hardware
