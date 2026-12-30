@@ -95,7 +95,9 @@
 #endif
 // 1 = pin LOW means output ON (TLP785 GB / SFH617A-3 opto wired 3V3 -> 220R -> LED -> pin;
 //     the blue on-board LED also lights while the output is on).
-// 0 = pin HIGH means output ON (NPN/MOSFET driver with a pull-down).
+// 0 = pin HIGH means output ON. Only for a driver that stays off while the pin
+//     floats at reset. NOT a transistor straight on IO17: the blue LED pulls
+//     the floating pin up and can turn it on.
 #define OUTPUT_SWITCH_ACTIVE_LOW 1
 // The output always starts OFF after power-up or a reset. Switching ON needs
 // two taps within 3 s; switching OFF is a single tap.

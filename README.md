@@ -115,7 +115,7 @@ Flatpack2's **stored default voltage** too (often 53.5 V), which it returns to i
 **OVP** on the SETTINGS page to about **57 V** to keep the switch inside its range.
 
 **Driving the ON port.** The port may sit near the supply voltage when open, so whatever pulls it to ground must be
-rated for well above 57 V. Use one of these three options:
+rated for well above 57 V. Use one of these two options:
 
 **A. High-voltage optocoupler (isolated, simplest).** Use a **TLP785 GB-rank** (80 V, CTR 100–600 %) or an
 **SFH617A-3** (70 V, CTR 100–200 %). A plain PC817 is *not* suitable: it's rated for 35 V, and an unranked one only
@@ -131,19 +131,19 @@ guarantees 50 % CTR.
 Set `OUTPUT_SWITCH_ACTIVE_LOW 1` (the default). 220 Ω gives about 9 mA through the LED, so it sinks well over the
 switch's 5 mA. The blue on-board LED lights while the output is on.
 
-**B. 2N5551 transistor (no opto).** This needs the switch's ground to be the same as DC-, which is also the CYD's ground
-when the CYD is powered from the Flatpack2 through the buck. Wire IO17 → 1 kΩ → 2N5551 base, 10 kΩ from base to
-emitter, emitter to GND/DC-, and collector to the **ON** port. The 2N5551 is rated for 160 V. Set
-`OUTPUT_SWITCH_ACTIVE_LOW 0` (HIGH = on). The 10 kΩ keeps it off while the ESP32 boots. The blue LED glows while the
-output is *off*.
-
-**C. Any opto you have (e.g. a PC817) plus a 2N5551.** Wire the LED side as in A (3V3 → 220 Ω → pin 1, pin 2 → IO17).
+**B. Any opto you have (e.g. a PC817) plus a 2N5551.** Wire the LED side as in A (3V3 → 220 Ω → pin 1, pin 2 → IO17).
 Connect opto pin 4 to CYD 3V3, and opto pin 3 → 1 kΩ → 2N5551 base, with 10 kΩ from base to emitter. The 2N5551
-emitter goes to GND/DC- and its collector to the **ON** port. The opto then only ever sees 3.3 V. Like B, this needs
-the switch's ground to be the same as DC-, so the opto gives **no isolation** here. Keep `OUTPUT_SWITCH_ACTIVE_LOW 1`.
+emitter goes to GND/DC- and its collector to the **ON** port. The opto then only ever sees 3.3 V. This needs the
+switch's ground to be the same as DC-, so the opto gives **no isolation** here. It does keep the output off
+while the ESP32 resets, though. Keep `OUTPUT_SWITCH_ACTIVE_LOW 1`.
 
-**For all three:** measure the ON port's open-circuit voltage to the switch's ground before connecting. While the
+**For both:** measure the ON port's open-circuit voltage to the switch's ground before connecting. While the
 ESP32 is resetting, the output stays off.
+
+**Don't drive a transistor straight from IO17.** The CYD's blue LED runs from 3.3 V to IO17. While the ESP32
+resets and boots, the pin floats, and the LED pulls it partway up. That can be enough to turn a directly driven
+transistor, and so the output, partly or fully on. With an opto LED on the pin, as in A and B, nothing conducts
+while the pin floats.
 
 * No switch fitted? Set `OUTPUT_SWITCH_PIN -1` in config.h, and the button disappears.
 * The output always starts **OFF** at power-up or after a reset. Switching **ON** needs two taps within 3 s.
