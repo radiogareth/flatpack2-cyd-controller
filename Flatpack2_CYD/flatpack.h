@@ -17,7 +17,8 @@ struct FpStatus {
   uint8_t  psuId = 0;            // ID the rectifier reports in its status frames
   uint8_t  state = FP_STATE_OFFLINE;
   float    vOut = 0;             // V
-  float    iOut = 0;             // A
+  float    iOut = 0;             // A, corrected with IOUT_OFFSET (used everywhere)
+  float    iOutRaw = 0;          // A, as reported by the rectifier
   uint16_t vIn = 0;              // V AC (mains)
   int8_t   tIntake = 0;          // degC
   int8_t   tOutlet = 0;          // degC
@@ -43,6 +44,14 @@ public:
   const FpStatus& status() const { return st_; }
   String serialString() const;
 
+  // Fast CC assist: when the measured current is over the limit, the
+  // controller lowers the voltage setpoint itself (the rectifier follows a
+  // voltage change almost instantly, but its own current limit is slow).
+  void setAssist(bool on) { assist_ = on; }
+  bool assist() const { return assist_; }
+  bool assistActive() const { return assist_ && cmdV_ < tgtV_ - 0.05f; }
+  float commandV() const { return cmdV_; }
+
   float targetV() const { return tgtV_; }
   float targetI() const { return tgtI_; }
   float targetOvp() const { return tgtOvp_; }
@@ -55,6 +64,7 @@ private:
   bool send(uint32_t id, const uint8_t* d, uint8_t len);
   void sendLogin();
   void sendSetpoints();
+  void runAssist();
   void sendAlarmRequest(bool alarms);
   void setSerial(const uint8_t* s);
 
@@ -62,6 +72,10 @@ private:
   float tgtV_ = 0, tgtI_ = 0, tgtOvp_ = 0;
   bool  targetsValid_ = false;
   bool  targetsDirty_ = false;
+  bool  assist_ = false;
+  float cmdV_ = 0;             // voltage actually sent (= tgtV_ unless the assist is acting)
+  bool  cmdDirty_ = false;
+  bool  newStatus_ = false;
   uint32_t lastRefresh_ = 0;
   uint32_t lastAlarmReq_ = 0;
   bool  alarmReqToggle_ = false;

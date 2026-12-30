@@ -20,10 +20,21 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Firmware 1.2 (2026-12-23).** The version is printed on the serial monitor at boot (115200 baud).
+**Two versions:**
+
+| Version | Where | For |
+|---|---|---|
+| **1.4**, standalone | `main` branch | The CYD on its own: control, display, and the fast current limit. No extra hardware beyond the CAN board. |
+| **1.5**, with output switch | `output-switch` branch | Everything in 1.4, plus an **OUTPUT ON/OFF** button driving an external solid-state DC switch (e.g. W6PQL) in the DC output. |
+
+Pick the branch on GitHub (the branch menu above the file list), then **Code → Download ZIP**.
+
+**Firmware 1.4 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.4 | 2026-12-30 | Current calibration `IOUT_OFFSET` (default +0.20 A), added only when the rectifier reports current, and used by the display, watts, energy and the fast current limit. |
+| 1.3 | 2026-12-30 | **Fast current limit** option (SETTINGS page, off by default): the CYD lowers the voltage itself when the current is over the limit, instead of waiting 10–15 s for the rectifier. Display-only voltage offset (`VOUT_DISPLAY_OFFSET`, default +0.30 V) so the screen matches a meter. |
 | 1.2 | 2026-12-23 | The **LIMIT** tag on the amps tile now lights only when the rectifier reports its own *Current limit* flag. Before, it compared the reading with the setpoint and lit falsely at low limits. |
 | 1.1 | 2026-12-23 | Header shows **CC LIMIT** when the rectifier is current limiting. README: the current limit does not act below about 43.5 V (1 A into 3 Ω gave about 14 A). |
 | 1.0 | 2026-12-23 | First public release. Runs on a real Flatpack2 48/2000 HE. DISPLAY page (V/A/W colours, brightness, touch calibration). Fixed false OFFLINE flashes. |
@@ -124,6 +135,17 @@ The applied setpoints are shown under the watts.
 * `-` / `+` change the voltage (0.1 V steps), the current limit (0.5 A steps) and OVP (0.1 V). Hold a button to repeat. After 2.5 s
   it steps 5x faster. Edited values turn **amber** until you press **APPLY**.
 * **APPLY** sends the values straight away, re-sends them every 5 s, and saves them to flash.
+* **FAST CURRENT LIMIT ON/OFF** (off by default, saved in flash). The rectifier's own current limit takes 10–15 s
+  to pull the voltage down, but it follows a *voltage* change almost instantly. With this on, the CYD lowers the
+  voltage setpoint itself whenever the measured current is over the limit, then raises it again (about 2.5 V/s, or
+  5 V/s with no load) when the current drops. The rectifier's own limit stays set to the same value as a backstop.
+  While it is acting, the amps tile shows **LIMIT** and the STATUS page shows *Fast limit: xx.x V*. Things to know:
+  * It works on the corrected current reading (see `IOUT_OFFSET`), so its accuracy depends on that calibration.
+  * Near the limit, the voltage may wobble slightly as the two loops interact. Tune `CC_ASSIST_*` in config.h if it hunts.
+  * When the load is removed, it takes a few seconds to climb back to your set voltage.
+  * It is **not** fast protection. If the CYD resets or loses CAN, the rectifier goes back to its default voltage
+    and full current limit.
+  * It is **not yet tested on hardware.**
 * **SAVE AS PSU DEFAULT** needs two taps. It writes the current *voltage* into the rectifier's own memory. The
   rectifier uses this voltage stand-alone and **when it loses the controller**. Set it to a value that is safe for your load.
 
@@ -167,7 +189,11 @@ LE = little endian, dA = 0.1 A, cV = 0.01 V.
   acts). Example: an 18 Ω load rated for at least 200 W at 57 V, with a 2.5 A limit. That load would draw
   3.2 A (180 W) unlimited, but it should settle at about 45 V and 2.5 A (about 110 W).
 * Current-limit scaling is deciamps (0.1 A) in bytes 0–1 of `0x05FF4004`, as in the community sketches and
-  neggles' notes. It is not yet confirmed with the test above.
+  neggles' notes. Limiting does act (see What was tested), though the reported current may read 0.2 to 0.3 A low.
+  A 1 A setting settled at about 2.3 A shown, so the
+  rectifier may have a **minimum effective current limit** around 2 to 2.5 A. The voltage also ramps down
+  **slowly**, over about 15 s, which looks like the rectifier's own regulation loop or walk-in rate rather than
+  anything the firmware can change. So the limit is not a fast protection.
 * Bytes 2–3 ("measured voltage", used for remote-sense calibration) and bytes 4–5 ("desired voltage") of the
   setpoint frame are both sent as Vset, as neggles' notes advise when there is no external voltage feedback.
 * Status state `0x08` is listed as "warning" by the6p4c and as "constant current" by neggles. With the
@@ -197,15 +223,31 @@ Use a proper BMS and fusing.
 * The CYD was powered from the rectifier's output through a 48 V to 5 V buck converter. On the tested board,
   the three test pads on the back marked S1, S3 and S5 were 0 V, 5 V and 3.3 V. Feed 5 V to the 5 V pad (never
   the 3.3 V one), and **check yours with a meter first**, since CYD batches differ.
-* **Current limit:** set to 1 A with a 3 Ω load, the output still delivered about 14 A. This is expected, because the
-  rectifier won't go below about 43.5 V in constant current (see Known uncertainties). A limit test inside that
-  window (e.g. 2.5 A into 18 Ω at 57 V, with the load rated for at least 200 W) is still to be done.
-  Note that a low-resistance load sits at the 43.5 V floor: 3 Ω takes about 630 W, far more than a typical bench resistor bank.
+* **Current limit works.** Set to 57 V and 1 A with a 2.4 kW immersion heater element (20 Ω cold, **18 Ω hot**),
+  the output came down and settled at **47.3 V measured (47 V on screen), with 2.3 A shown**. It took **about 15 s**
+  to ramp down. It settled well above 1 A and well above the 43.5 V floor, which suggests a minimum effective
+  limit of around 2 to 2.5 A.
+* **A 2.5 A limit holds:** on the same element at 57 V, it settled at **48.9 V (external meter) with 2.5 A shown**,
+  again taking several seconds to ramp down.
+* **Ammeter check:** a series ammeter read **3.0 A** while the CYD showed **2.8 A**, so the rectifier reads about
+  0.2 A low at that level. v1.4 adds `IOUT_OFFSET` (+0.20 A) to correct it. This is a single reading, so it isn't known
+  yet whether the error is a fixed offset or a percentage. Check it at a higher current and adjust it if needed.
+* **The current reading may be low.** With the element at 18 Ω hot, those two results work out at about 2.6 A and
+  2.7 A, which is 0.2 to 0.3 A more than shown. The 50 Ω test below was low in the same direction. If that's right,
+  the real current is a little above the limit you set. This rests on the resistance measurement, and a check with an
+  ammeter in series is still to be done.
+* The CYD's voltage reading (from the rectifier) is about **0.3 V below** an external meter at the load.
+  v1.3 adds `VOUT_DISPLAY_OFFSET` (default +0.30 V, display only) to correct this.
+* The rectifier follows a **voltage** setpoint change (57 V → 50 V) almost instantly after APPLY. That is the basis
+  for the fast current limit option.
+* An earlier 1 A test with a 3 Ω load delivered about 14 A. This is expected, because the rectifier won't go below
+  about 43.5 V in constant current (see Known uncertainties). A low-resistance load sits at that floor: 3 Ω takes about 630 W,
+  far more than a typical bench resistor bank.
 * **Low-current test, inconclusive:** at 57 V into a nominal 50 Ω / 500 W dummy load, the output stayed at
   56.8–56.9 V and the display read 0.7–0.8 A. If the limit was about 1 A (the exact setting wasn't noted), working limiting would
   have pulled the voltage down, and 56.9 V into 50 Ω should be about 1.1 A. So this neither confirms the limit nor rules it out. It
   also suggests the rectifier's current reading **under-reads at low currents** (or the load isn't exactly
-  50 Ω), so don't trust readings below a few amps for accuracy. The LIMIT tag lit in this test only because
+  50 Ω), so treat low-current readings with caution (see the current-reading note above). The LIMIT tag lit in this test only because
   of the old setpoint comparison, which v1.2 removes.
 * **Not yet checked:** the long (60 s) walk-in variant, and the alarm/warning decoding with a real alarm present.
 
