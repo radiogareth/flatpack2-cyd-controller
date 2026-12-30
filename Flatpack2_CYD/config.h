@@ -93,7 +93,7 @@
 #ifndef OUTPUT_SWITCH_PIN
 #define OUTPUT_SWITCH_PIN 17
 #endif
-// 1 = pin LOW means output ON (optocoupler wired 3V3 -> 330R -> LED -> pin;
+// 1 = pin LOW means output ON (TLP785 GB / SFH617A-3 opto wired 3V3 -> 220R -> LED -> pin;
 //     the blue on-board LED also lights while the output is on).
 // 0 = pin HIGH means output ON (NPN/MOSFET driver with a pull-down).
 #define OUTPUT_SWITCH_ACTIVE_LOW 1

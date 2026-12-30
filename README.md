@@ -100,19 +100,22 @@ output button drives an **external solid-state DC switch** in the DC output, suc
  Flatpack2 DC- ─────────────────────────────────────────────────► load -
 ```
 
-Drive the ON port through a **PC817 optocoupler**. That keeps the CYD isolated from whatever voltage sits on the port:
+Drive the ON port through an **optocoupler rated for well above the supply voltage**: a **TLP785 GB-rank** (80 V,
+CTR 100–600 % at 5 mA) or an **SFH617A-3** (70 V, CTR 100–200 %). Both are 4-pin DIPs with the same pinout. A plain
+PC817 is *not* suitable: it's only rated for 35 V, and the ON port may sit near the 57 V supply when open. An unranked
+PC817 is also only guaranteed 50 % CTR, which may not sink the 5 mA the switch needs.
 
 | From | To |
 |---|---|
-| CYD 3V3 | 330 Ω → PC817 pin 1 (LED anode) |
-| PC817 pin 2 (LED cathode) | **IO17**, the blue LED's resistor pad on the back of the CYD |
-| PC817 pin 4 (collector) | DC switch **ON** port |
-| PC817 pin 3 (emitter) | DC switch ground (the terminal its ON port is grounded to) |
+| CYD 3V3 | 220 Ω → opto pin 1 (LED anode) |
+| Opto pin 2 (LED cathode) | **IO17**, the blue LED's resistor pad on the back of the CYD |
+| Opto pin 4 (collector) | DC switch **ON** port |
+| Opto pin 3 (emitter) | DC switch ground (the terminal its ON port is grounded to) |
 
-* With this wiring, **IO17 LOW = output ON** (`OUTPUT_SWITCH_ACTIVE_LOW 1`, the default). The CYD's blue LED also
-  lights while the output is on. While the ESP32 is resetting, the pin floats and the opto stays off.
-* **Measure the ON port's open-circuit voltage first.** A PC817 is rated for 35 V. If the port sits higher, use a
-  higher-voltage opto. If the opto's CTR is low, it may not sink the 5 mA. Use a PC817C/D, or reduce 330 Ω to 220 Ω.
+* With this wiring, **IO17 LOW = output ON** (`OUTPUT_SWITCH_ACTIVE_LOW 1`, the default). 220 Ω gives about 9 mA
+  through the opto LED, so even at 100 % CTR it sinks well over the switch's 5 mA. The CYD's blue LED also lights
+  while the output is on. While the ESP32 is resetting, the pin floats and the opto stays off.
+* **Measure the ON port's open-circuit voltage** to the switch's ground before connecting, and check it's within the opto's rating.
 * To use an NPN transistor instead, set `OUTPUT_SWITCH_ACTIVE_LOW 0`. Wire IO17 → 1 kΩ → base, 10 kΩ base to GND,
   and the collector to the ON port. This only works if the switch's ground is the same as DC- (the CYD's ground).
 * No switch fitted? Set `OUTPUT_SWITCH_PIN -1` in config.h, and the button disappears.
