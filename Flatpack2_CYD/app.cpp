@@ -59,7 +59,7 @@ static Page page = PAGE_DASH;
 enum BtnId {
   B_NAV_DASH, B_NAV_SET, B_NAV_INFO, B_NAV_DISP,   // same order as Page
   B_V_DN, B_V_UP, B_I_DN, B_I_UP, B_O_DN, B_O_UP, B_APPLY, B_SAVEDEF,
-  B_RST_E, B_TCAL, B_ASSIST,
+  B_RST_E, B_TCAL, B_ASSIST, B_OUTPUT,
   B_CV_DN, B_CV_UP, B_CA_DN, B_CA_UP, B_CW_DN, B_CW_UP, B_BR_DN, B_BR_UP,
 };
 struct Btn { int16_t x, y, w, h; const char* label; BtnId id; bool repeat; };
@@ -78,6 +78,9 @@ static const Btn setBtns[] = {
   {214, 151, 100, 24, "", B_ASSIST, false},          // label drawn by drawAssistBtn()
   {6, 178, 150, 27, "APPLY", B_APPLY, false},
   {164, 178, 150, 27, "SAVE AS PSU DEFAULT", B_SAVEDEF, false},
+};
+static const Btn dashBtns[] = {
+  {166, 172, 146, 27, "", B_OUTPUT, false},          // label drawn by drawOutputBtn()
 };
 static const Btn infoBtns[] = {
   {214, 172, 102, 32, "RESET kWh", B_RST_E, false},
@@ -161,16 +164,42 @@ static void drawNav() {
   for (auto& b : navBtns) drawBtn(b, false, (b.id == (BtnId)page) ? C_EDGE : C_BTN);
 }
 
+// ---- Output switch ----------------------------------------------------------
+static bool outputOn = false;
+static uint32_t outputArmedMs = 0;
+static const bool HAVE_OUTPUT_SWITCH = OUTPUT_SWITCH_PIN >= 0;
+
+static void writeOutputPin(bool on) {
+#if OUTPUT_SWITCH_PIN >= 0
+  bool level = OUTPUT_SWITCH_ACTIVE_LOW ? !on : on;
+  digitalWrite(OUTPUT_SWITCH_PIN, level ? HIGH : LOW);
+#else
+  (void)on;
+#endif
+}
+
+static void drawOutputBtn(bool down) {
+  if (!HAVE_OUTPUT_SWITCH) return;
+  Btn b = dashBtns[0];
+  bool armed = !outputOn && outputArmedMs && millis() - outputArmedMs < 3000;
+  b.label = outputOn ? "OUTPUT ON" : (armed ? "TAP AGAIN: ON" : "OUTPUT OFF");
+  drawBtn(b, down, outputOn ? 0x0320 : (armed ? 0x8200 : 0x6000));
+}
+
 // ---- Status page ------------------------------------------------------------
+static int dashRowY(int i) { return HAVE_OUTPUT_SWITCH ? 119 + i * 17 : 119 + i * 20; }
+
 static void drawDashStatic() {
   panel(4, 31, 154, 78, "OUTPUT VOLTS");
   panel(162, 31, 154, 78, "OUTPUT AMPS");
   panel(4, 113, 154, 89, "OUTPUT WATTS");
   panel(162, 113, 154, 89, nullptr);
   const char* lbl[4] = {"Mains", "Intake", "Outlet", "Energy"};
+  const int rows = HAVE_OUTPUT_SWITCH ? 3 : 4;      // energy moves to ALARMS if the button is shown
   tft.setTextDatum(TL_DATUM);
   tft.setTextColor(C_DIM, C_PANEL);
-  for (int i = 0; i < 4; i++) tft.drawString(lbl[i], 170, 119 + i * 20, 2);
+  for (int i = 0; i < rows; i++) tft.drawString(lbl[i], 170, dashRowY(i), 2);
+  drawOutputBtn(false);
 }
 
 static void updateDash() {
@@ -200,14 +229,18 @@ static void updateDash() {
   val(b, 12, 186, 2, C_DIM, C_PANEL, TL_DATUM, 140);
 
   if (on) snprintf(b, sizeof b, "%u V~", s.vIn); else strcpy(b, "--");
-  val(b, 308, 119, 2, C_TEXT, C_PANEL, TR_DATUM, 80);
+  val(b, 308, dashRowY(0), 2, C_TEXT, C_PANEL, TR_DATUM, 80);
   if (on) snprintf(b, sizeof b, "%d C", s.tIntake); else strcpy(b, "--");
-  val(b, 308, 139, 2, C_TEXT, C_PANEL, TR_DATUM, 80);
+  val(b, 308, dashRowY(1), 2, C_TEXT, C_PANEL, TR_DATUM, 80);
   if (on) snprintf(b, sizeof b, "%d C", s.tOutlet); else strcpy(b, "--");
-  val(b, 308, 159, 2, s.tOutlet >= 70 ? C_AMBER : C_TEXT, C_PANEL, TR_DATUM, 80);
-  if (s.energyWh < 1000) snprintf(b, sizeof b, "%.0f Wh", s.energyWh);
-  else snprintf(b, sizeof b, "%.2f kWh", s.energyWh / 1000.0);
-  val(b, 308, 179, 2, C_TEXT, C_PANEL, TR_DATUM, 80);
+  val(b, 308, dashRowY(2), 2, s.tOutlet >= 70 ? C_AMBER : C_TEXT, C_PANEL, TR_DATUM, 80);
+  if (!HAVE_OUTPUT_SWITCH) {
+    if (s.energyWh < 1000) snprintf(b, sizeof b, "%.0f Wh", s.energyWh);
+    else snprintf(b, sizeof b, "%.2f kWh", s.energyWh / 1000.0);
+    val(b, 308, dashRowY(3), 2, C_TEXT, C_PANEL, TR_DATUM, 80);
+  }
+  // Disarm the ON confirmation after 3 s
+  if (outputArmedMs && millis() - outputArmedMs >= 3000) { outputArmedMs = 0; drawOutputBtn(false); }
 }
 
 // ---- Settings page ----------------------------------------------------------
@@ -275,7 +308,9 @@ static void updateInfo() {
 
   // Link stats
   char b[24];
-  snprintf(b, sizeof b, "ID %u", s.psuId);           val(b, 220, 50, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
+  if (s.energyWh < 1000) snprintf(b, sizeof b, "%.0f Wh", s.energyWh);
+  else snprintf(b, sizeof b, "%.2f kWh", s.energyWh / 1000.0);
+  val(b, 220, 50, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
   snprintf(b, sizeof b, "RX %lu", (unsigned long)s.rxFrames); val(b, 220, 66, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
   snprintf(b, sizeof b, "TX %lu", (unsigned long)s.txFrames); val(b, 220, 82, 2, C_TEXT, C_PANEL, TL_DATUM, 92);
   snprintf(b, sizeof b, "ERR %lu", (unsigned long)s.txErrors); val(b, 220, 98, 2, s.txErrors ? C_AMBER : C_TEXT, C_PANEL, TL_DATUM, 92);
@@ -431,6 +466,20 @@ static void onPress(BtnId id, int mult) {
       }
       break;
     case B_RST_E: fp.resetEnergy(); updateInfo(); break;
+    case B_OUTPUT:
+      if (outputOn) {                       // OFF is immediate
+        outputOn = false; outputArmedMs = 0;
+        writeOutputPin(false);
+        Serial.println("[OUT] output OFF");
+      } else if (outputArmedMs && millis() - outputArmedMs < 3000) {
+        outputOn = true; outputArmedMs = 0;
+        writeOutputPin(true);
+        Serial.println("[OUT] output ON");
+      } else {
+        outputArmedMs = millis();            // first tap only arms it
+      }
+      drawOutputBtn(true);
+      break;
     case B_TCAL: runTouchCal(); drawPage(); break;
     default: nudge(id, mult); break;
   }
@@ -449,6 +498,7 @@ static const Btn* hitTest(int x, int y) {
   auto in = [&](const Btn& b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; };
   for (auto& b : navBtns) if (in(b)) return &b;
   if (page == PAGE_SET) for (auto& b : setBtns) if (in(b)) return &b;
+  if (page == PAGE_DASH && HAVE_OUTPUT_SWITCH) for (auto& b : dashBtns) if (in(b)) return &b;
   if (page == PAGE_INFO) for (auto& b : infoBtns) if (in(b)) return &b;
   if (page == PAGE_DISP) for (auto& b : dispBtns) if (in(b)) return &b;
   return nullptr;
@@ -483,6 +533,7 @@ static void handleTouch() {
     if (held) {
       if (!toastUntil) {
         if (held->id == B_ASSIST) drawAssistBtn(false);
+        else if (held->id == B_OUTPUT) drawOutputBtn(false);
         else {
           uint16_t fill = held->id == B_APPLY ? 0x0320 : (held->id == B_SAVEDEF ? 0x6000 : C_BTN);
           drawBtn(*held, false, fill);
@@ -505,14 +556,27 @@ static void setLed(uint8_t state) {
   }
   digitalWrite(CYD_LED_R, !r);  // active low
   digitalWrite(CYD_LED_G, !g);
+#if OUTPUT_SWITCH_PIN != CYD_LED_B
   digitalWrite(CYD_LED_B, !b);
+#else
+  (void)b;   // blue LED pin is the output switch
+#endif
 }
 
 // ---- Arduino ----------------------------------------------------------------
 void setup() {
+#if OUTPUT_SWITCH_PIN >= 0
+  // Output switch OFF before anything else (level set before enabling the driver)
+  writeOutputPin(false);
+  pinMode(OUTPUT_SWITCH_PIN, OUTPUT);
+  writeOutputPin(false);
+#endif
   Serial.begin(115200);
   Serial.println("\nFlatpack2 CYD controller, firmware " FW_VERSION " (" FW_DATE ")");
-  pinMode(CYD_LED_R, OUTPUT); pinMode(CYD_LED_G, OUTPUT); pinMode(CYD_LED_B, OUTPUT);
+  pinMode(CYD_LED_R, OUTPUT); pinMode(CYD_LED_G, OUTPUT);
+#if OUTPUT_SWITCH_PIN != CYD_LED_B
+  pinMode(CYD_LED_B, OUTPUT);
+#endif
   setLed(FP_STATE_OFFLINE);
 
   tft.init();

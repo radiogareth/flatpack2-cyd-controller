@@ -20,10 +20,11 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Firmware 1.4 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
+**Firmware 1.5 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.5 | 2026-12-30 | **Output ON/OFF** button on the STATUS page, driving an external solid-state DC switch (e.g. W6PQL) from IO17. Starts OFF; two taps to switch ON, one to switch OFF. Energy total moves to the ALARMS page when the button is fitted. |
 | 1.4 | 2026-12-30 | Current calibration `IOUT_OFFSET` (default +0.20 A), added only when the rectifier reports current, and used by the display, watts, energy and the fast current limit. |
 | 1.3 | 2026-12-30 | **Fast current limit** option (SETTINGS page, off by default): the CYD lowers the voltage itself when the current is over the limit, instead of waiting 10–15 s for the rectifier. Display-only voltage offset (`VOUT_DISPLAY_OFFSET`, default +0.30 V) so the screen matches a meter. |
 | 1.2 | 2026-12-23 | The **LIMIT** tag on the amps tile now lights only when the rectifier reports its own *Current limit* flag. Before, it compared the reading with the setpoint and lit falsely at low limits. |
@@ -86,6 +87,41 @@ works as an RX pin. If you don't use the SD card, its pins (IO5, IO18, IO19, IO2
   units also need an enable link on the signal pins before the output turns on. Those pinouts are not reproduced
   here on purpose. A wrong pin here can put mains voltage on your CAN wiring.
 
+### Optional output ON/OFF switch
+
+The Flatpack2 has no known CAN "output off" command, and turning the voltage down only gets to about 43.5 V. So the
+output button drives an **external solid-state DC switch** in the DC output, such as the
+[W6PQL high-current DC switch](https://www.w6pql.com/high_current_solid-state_dc_switch.htm) (48 V version, or the
+100 V-device version for more margin). Its **ON** port is grounded to turn it on (about 5 mA).
+
+```
+ Flatpack2 DC+ ──┬──────────► DC switch IN ── DC switch OUT ──► load +
+                 └─► 48V→5V buck ─► CYD 5 V       (buck BEFORE the switch, so the CYD stays powered)
+ Flatpack2 DC- ─────────────────────────────────────────────────► load -
+```
+
+Drive the ON port through a **PC817 optocoupler**. That keeps the CYD isolated from whatever voltage sits on the port:
+
+| From | To |
+|---|---|
+| CYD 3V3 | 330 Ω → PC817 pin 1 (LED anode) |
+| PC817 pin 2 (LED cathode) | **IO17**, the blue LED's resistor pad on the back of the CYD |
+| PC817 pin 4 (collector) | DC switch **ON** port |
+| PC817 pin 3 (emitter) | DC switch ground (the terminal its ON port is grounded to) |
+
+* With this wiring, **IO17 LOW = output ON** (`OUTPUT_SWITCH_ACTIVE_LOW 1`, the default). The CYD's blue LED also
+  lights while the output is on. While the ESP32 is resetting, the pin floats and the opto stays off.
+* **Measure the ON port's open-circuit voltage first.** A PC817 is rated for 35 V. If the port sits higher, use a
+  higher-voltage opto. If the opto's CTR is low, it may not sink the 5 mA. Use a PC817C/D, or reduce 330 Ω to 220 Ω.
+* To use an NPN transistor instead, set `OUTPUT_SWITCH_ACTIVE_LOW 0`. Wire IO17 → 1 kΩ → base, 10 kΩ base to GND,
+  and the collector to the ON port. This only works if the switch's ground is the same as DC- (the CYD's ground).
+* No switch fitted? Set `OUTPUT_SWITCH_PIN -1` in config.h, and the button disappears.
+* The output always starts **OFF** at power-up or after a reset. Switching **ON** needs two taps within 3 s.
+  **OFF** is a single tap.
+* The switch's **DISABLE** port isn't used. You can wire it to your own emergency stop.
+* This is a convenience switch, **not safe isolation** for working on the wiring. A failed MOSFET usually fails *on*.
+* Not yet tested on hardware.
+
 ---
 
 ## 2. Building and flashing
@@ -119,7 +155,7 @@ calibration is done, the controller doesn't log into the rectifier, so the recti
 ## 3. Using it
 
 **STATUS page**: large output volts, amps and watts. Mains input, intake and outlet temperature, and energy are on the
-right. A yellow **LIMIT** tag appears when the rectifier itself reports that it is current limiting.
+right. With an output switch fitted, the **OUTPUT ON/OFF** button replaces the energy line (energy moves to ALARMS). A yellow **LIMIT** tag appears when the rectifier itself reports that it is current limiting.
 The applied setpoints are shown under the watts.
 
 **SETTINGS page**:

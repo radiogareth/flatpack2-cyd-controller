@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "1.4"
+#define FW_VERSION "1.5"
 #define FW_DATE    "2026-12-23"
 // ============================================================================
 //  User configuration - edit this file, not the sources.
@@ -84,6 +84,21 @@
 
 // Screen rotation: 1 = landscape, USB on the right. 3 = landscape flipped.
 #define SCREEN_ROTATION 1
+
+// ---- Output on/off switch (optional) -----------------------------------------
+// Drives an external solid-state DC switch (e.g. W6PQL high-current DC switch)
+// in the rectifier's DC output, after the point where the CYD's buck converter
+// is fed. Default pin is IO17, the blue LED's pad on the back of the board.
+// Set to -1 if no switch is fitted (the button is then hidden).
+#ifndef OUTPUT_SWITCH_PIN
+#define OUTPUT_SWITCH_PIN 17
+#endif
+// 1 = pin LOW means output ON (optocoupler wired 3V3 -> 330R -> LED -> pin;
+//     the blue on-board LED also lights while the output is on).
+// 0 = pin HIGH means output ON (NPN/MOSFET driver with a pull-down).
+#define OUTPUT_SWITCH_ACTIVE_LOW 1
+// The output always starts OFF after power-up or a reset. Switching ON needs
+// two taps within 3 s; switching OFF is a single tap.
 
 // ---- Misc ------------------------------------------------------------------
 #define CYD_LED_R 4    // on-board RGB LED (active low)
