@@ -20,19 +20,21 @@ What it does:
 **Download:** use the green **Code → Download ZIP** button, unzip, and open `Flatpack2_CYD/Flatpack2_CYD.ino` in the
 Arduino IDE. See [arduino/README_ARDUINO.md](arduino/README_ARDUINO.md) for the setup.
 
-**Two versions:**
+**Versions:**
 
 | Version | Where | For |
 |---|---|---|
 | **1.4**, standalone | `main` branch | The CYD on its own: control, display, and the fast current limit. No extra hardware beyond the CAN board. |
 | **1.5**, with output switch | `output-switch` branch | Everything in 1.4, plus an **OUTPUT ON/OFF** button driving an external solid-state DC switch (e.g. W6PQL) in the DC output. |
+| **1.6**, trial | `fast-ovp` branch | Everything in 1.5, but the switch is one or two bare P-channel MOSFETs, and the CYD measures the voltage itself on IO35 and switches the output off within about 2 ms if it goes too high. The trip point follows the voltage you set. **Not yet tested on hardware.** |
 
 Pick the branch on GitHub (the branch menu above the file list), then **Code → Download ZIP**.
 
-**Firmware 1.5 (2026-12-30).** The version is printed on the serial monitor at boot (115200 baud).
+**Firmware 1.6 trial (2026-12-31).** The version is printed on the serial monitor at boot (115200 baud).
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.6 (trial) | 2026-12-31 | **Fast over-voltage trip.** A divider from the rectifier's DC+ to IO35 lets a high-priority task check the voltage about every 0.2 ms and switch the output OFF within about 2 ms. The trip point is the set voltage + 3 V (max 59 V) and follows it. **CAL ADC** button on the ALARMS page. Cross-check against the rectifier's reading blocks the output if the divider fails. Output switch is now one or two bare PMOS (circuit in `docs/`). Untested on hardware. |
 | 1.5 | 2026-12-30 | **Output ON/OFF** button on the STATUS page, driving an external solid-state DC switch (e.g. W6PQL) from IO17. Starts OFF; two taps to switch ON, one to switch OFF. Energy total moves to the ALARMS page when the button is fitted. |
 | 1.4 | 2026-12-30 | Current calibration `IOUT_OFFSET` (default +0.20 A), added only when the rectifier reports current, and used by the display, watts, energy and the fast current limit. |
 | 1.3 | 2026-12-30 | **Fast current limit** option (SETTINGS page, off by default): the CYD lowers the voltage itself when the current is over the limit, instead of waiting 10–15 s for the rectifier. Display-only voltage offset (`VOUT_DISPLAY_OFFSET`, default +0.30 V) so the screen matches a meter. |
@@ -152,6 +154,60 @@ while the pin floats.
 * This is a convenience switch, **not safe isolation** for working on the wiring. A failed MOSFET usually fails *on*.
 * Not yet tested on hardware.
 
+### v1.6 trial: bare PMOS switch with fast over-voltage trip
+
+![PMOS output switch with fast over-voltage trip](docs/v1.6-pmos-ovp-schematic.png)
+
+The rectifier only reports its voltage over CAN a few times a second, and its own OVP is set well above the working
+voltage. v1.6 adds a **fast trip** of its own: a divider (R6/R7) feeds the rectifier's voltage to **IO35**, a free
+input-only ADC pin on the CYD's **P3** connector. While the output is ON, a high-priority task reads it about every
+0.2 ms and switches the output OFF when 3 readings in a row are over the trip point, typically **within about 2 ms**.
+The MOSFETs then turn off in well under a millisecond through R2.
+
+**Circuit (see drawing).**
+* **T1** is a 100 V P-channel MOSFET in the positive lead (IXTP76P10T: 76 A, 25 mΩ at 10 V, gate ±15 V).
+  For more than about 10 A, add **T2** in parallel (source to source, drain to drain), each with its own 22 Ω gate
+  resistor (R4, R5). With T1 alone, R4 can be a wire link.
+* **Gate drive.** When the opto is off, R2 (2k2) holds the gate at the source: the output is **off**. This is also
+  what happens while the ESP32 resets or has no power. When the opto turns on, R3 (6k8, 1 W) pulls the gate down and
+  D1 (12 V zener) clamps it to a safe 12 V (about 10.7 V at 44 V supply, enough for full turn-on).
+  R3 dissipates about 0.3 W at 57 V, so use a 1 W part.
+* **IC1** must be a **TLP785 GB** or **SFH617A-3**: its transistor sees the full supply voltage when off. Not a PC817.
+  The LED side is the same as v1.5: 3V3 → 220 Ω → pin 1, pin 2 → **IO17**.
+* **R6/R7 = 100k/3k9, 1 %.** 57 V gives 2.14 V at IO35 (full scale about 80 V). A 4k7 would put 57 V at 2.56 V,
+  where the ESP32's ADC gets non-linear, so 3k9 is used. C1 (10 nF) filters switching noise (time constant about
+  37 µs). The divider is on the **rectifier side** of the switch, so it reads with the output off and can be calibrated
+  and checked at any time.
+* **The CYD's GND is DC-** here (it already is, through the CAN board and the buck), so this circuit is not isolated.
+* Heatsink the MOSFETs and insulate their tabs: the tab is the drain, which is the output.
+* Inductive load (motor, relay, long cable)? Fit a freewheel diode (D2, e.g. MBR20100) across the output. Large
+  capacitors on the load side need a pre-charge resistor, or the switch-on surge can damage the MOSFETs.
+
+**Trip point tracks your set voltage.** It is **Vset + 3 V** (`OV_TRIP_MARGIN`), capped at **59 V** (`OV_TRIP_MAX`).
+When you raise the voltage, the trip point goes up *before* the new voltage is sent. When you lower it, the trip point
+only comes down once the measured voltage has been below the new point for 300 ms, so turning the voltage down never
+trips the output.
+
+**Calibration.** The ADC works from the nominal resistor values out of the box (within a few %). For accuracy, with the
+rectifier online and above 40 V, press **CAL ADC** on the ALARMS page. It scales the ADC to match the rectifier's own
+reading (plus the display offset) and stores it in flash. It refuses if the reading is more than 15 % off, which means
+a wiring fault. The ALARMS page shows the trip point, the ADC voltage, and whether it is calibrated.
+
+**Self-check.** If the ADC and the rectifier disagree by more than 3 V for 2 s (divider open, wrong value, pin not
+connected), the output is switched off and can't be switched on until they agree. The button shows **OVP SENSE?**.
+
+**When it trips** the button shows **OVP TRIP** in red and the serial monitor logs the voltage. Tap once to clear it,
+then the usual two taps to switch on again. It won't switch on while the voltage is still above the trip point.
+
+**Things to know:**
+* If the CYD loses CAN, the rectifier goes back to its **stored default voltage** (often 53.5 V) after about 15 s.
+  If that is above your trip point, the output trips, which is the safe outcome. Use **SAVE AS PSU DEFAULT** to set a
+  default that suits your load.
+* `OV_TRIP_ENABLE 0` in config.h builds it without the trip (same as v1.5).
+* The trip is in software. A crash resets the ESP32, and a reset turns the output off. A lock-up that isn't caught
+  would leave the output on and unprotected, so keep the rectifier's own **OVP** set sensibly as a backstop.
+* **Not yet tested on hardware.** Check the trip with a variable supply on the divider before trusting it.
+
 ---
 
 ## 2. Building and flashing
@@ -208,7 +264,8 @@ The applied setpoints are shown under the watts.
 
 **ALARMS page**: decoded warning and alarm bits, plus CAN link stats (PSU ID, RX/TX frame counts,
 TX errors, Ah, **Drops** = times the status stream stopped for over 3 s), the boot count with the last reset reason
-(e.g. BROWNOUT, WATCHDOG), and a kWh reset button.
+(e.g. BROWNOUT, WATCHDOG), and a kWh reset button. In v1.6 the lower left shows the over-voltage **trip point**, the
+**ADC voltage** and whether it is calibrated, with the **CAL ADC** button.
 
 **DISPLAY page**: `<` / `>` pick the colour of the big VOLTS, AMPS and WATTS readings (12 choices).
 `-` / `+` set the backlight brightness. **TOUCH CAL** reruns the touch calibration. All of it is saved in flash straight away.
