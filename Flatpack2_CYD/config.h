@@ -1,7 +1,7 @@
 #pragma once
 
-#define FW_VERSION "1.5"
-#define FW_DATE    "2026-12-23"
+#define FW_VERSION "1.6"
+#define FW_DATE    "2026-12-31"
 // ============================================================================
 //  User configuration - edit this file, not the sources.
 // ============================================================================
@@ -101,6 +101,29 @@
 #define OUTPUT_SWITCH_ACTIVE_LOW 1
 // The output always starts OFF after power-up or a reset. Switching ON needs
 // two taps within 3 s; switching OFF is a single tap.
+
+// ---- Fast over-voltage trip (v1.6 trial) ------------------------------------
+// Divider from the rectifier's DC+ (BEFORE the output switch) to IO35 on the
+// P3 connector: 100k from DC+ to IO35, 3k9 from IO35 to GND, 10 nF across the
+// 3k9. While the output is ON, a fast task switches it OFF if the voltage
+// goes over the trip point for OV_CONFIRM_SAMPLES samples in a row (~0.2 ms
+// apart), typically within about 2 ms.
+#ifndef OV_TRIP_ENABLE
+#define OV_TRIP_ENABLE      1        // 0 = build without the ADC trip (plain v1.5 behaviour)
+#endif
+#define OV_SENSE_PIN        35       // input-only pin, ADC1 - free on the CYD's P3 connector
+#define OV_DIVIDER_TOP      100000   // ohms
+#define OV_DIVIDER_BOTTOM   3900     // ohms  (57 V -> 2.14 V; full scale ~ 80 V)
+#define OV_CONFIRM_SAMPLES  3
+// Trip point tracks the voltage you set: Vset + OV_TRIP_MARGIN, but never
+// above OV_TRIP_MAX (and always at least 1 V above Vset). Raised immediately when
+// you raise the voltage; lowered only once the output has come down.
+#define OV_TRIP_MARGIN      3.0f     // V above the set voltage
+#define OV_TRIP_MAX         59.0f    // V absolute ceiling
+// The ADC reading is cross-checked against the rectifier's own reading. If
+// they disagree by more than this for 2 s, the output is switched off and
+// can't be switched on (divider fault = no protection).
+#define OV_SENSE_TOLERANCE  3.0f     // V
 
 // ---- Misc ------------------------------------------------------------------
 #define CYD_LED_R 4    // on-board RGB LED (active low)

@@ -15,6 +15,7 @@
 #include "config.h"
 #include "cyd_display.h"
 #include "flatpack.h"
+#include "ovp.h"
 
 CydDisplay tft;
 Preferences prefs;
@@ -59,7 +60,7 @@ static Page page = PAGE_DASH;
 enum BtnId {
   B_NAV_DASH, B_NAV_SET, B_NAV_INFO, B_NAV_DISP,   // same order as Page
   B_V_DN, B_V_UP, B_I_DN, B_I_UP, B_O_DN, B_O_UP, B_APPLY, B_SAVEDEF,
-  B_RST_E, B_TCAL, B_ASSIST, B_OUTPUT,
+  B_RST_E, B_TCAL, B_ASSIST, B_OUTPUT, B_CALADC,
   B_CV_DN, B_CV_UP, B_CA_DN, B_CA_UP, B_CW_DN, B_CW_UP, B_BR_DN, B_BR_UP,
 };
 struct Btn { int16_t x, y, w, h; const char* label; BtnId id; bool repeat; };
@@ -84,6 +85,9 @@ static const Btn dashBtns[] = {
 };
 static const Btn infoBtns[] = {
   {214, 172, 102, 32, "RESET kWh", B_RST_E, false},
+#if OV_TRIP_ENABLE
+  {120, 150, 84, 48, "CAL ADC", B_CALADC, false},
+#endif
 };
 static const int DISP_Y[4] = {32, 74, 116, 160};
 static const Btn dispBtns[] = {
@@ -178,12 +182,83 @@ static void writeOutputPin(bool on) {
 #endif
 }
 
+// Fast over-voltage trip (v1.6). ovpShown latches "OVP TRIP" on the button
+// until the next tap; senseFault blocks ON when the ADC disagrees with the PSU.
+static bool ovpShown = false;
+static bool senseFault = false;
+
+static void setOutput(bool on) {
+  if (on) { Ovp::clearTrip(); Ovp::arm(true); writeOutputPin(true); }
+  else    { writeOutputPin(false); Ovp::arm(false); }
+  outputOn = on;
+}
+
 static void drawOutputBtn(bool down) {
   if (!HAVE_OUTPUT_SWITCH) return;
   Btn b = dashBtns[0];
   bool armed = !outputOn && outputArmedMs && millis() - outputArmedMs < 3000;
+  if (!outputOn && !armed && (ovpShown || senseFault)) {
+    b.label = ovpShown ? "OVP TRIP" : "OVP SENSE?";
+    drawBtn(b, down, C_RED);
+    return;
+  }
   b.label = outputOn ? "OUTPUT ON" : (armed ? "TAP AGAIN: ON" : "OUTPUT OFF");
   drawBtn(b, down, outputOn ? 0x0320 : (armed ? 0x8200 : 0x6000));
+}
+
+// Trip point tracks the chosen voltage: Vset + margin, capped at OV_TRIP_MAX.
+// Raised at once (before the new voltage is sent); lowered only once the
+// measured voltage has been below the new point for 300 ms, so turning the
+// voltage down can't trip the output while the PSU is still coming down.
+static float tripWanted() {
+  float want = fp.targetV() + OV_TRIP_MARGIN;
+  if (want > OV_TRIP_MAX) want = OV_TRIP_MAX;
+  if (want < fp.targetV() + 1.0f) want = fp.targetV() + 1.0f;
+  return want;
+}
+
+static void trackTrip(bool raiseNow) {
+#if OV_TRIP_ENABLE
+  static uint32_t belowSince = 0;
+  float want = tripWanted();
+  (void)raiseNow;                                  // raising is always immediate
+  if (want >= Ovp::trip() || !outputOn) {          // raise, or anything while OFF
+    Ovp::setTrip(want);
+    belowSince = 0;
+    return;
+  }
+  if (Ovp::volts() < want - 0.5f) {
+    if (!belowSince) belowSince = millis();
+    else if (millis() - belowSince > 300) { Ovp::setTrip(want); belowSince = 0; }
+  } else {
+    belowSince = 0;
+  }
+#else
+  (void)raiseNow;
+#endif
+}
+
+// Cross-check the ADC against the PSU's own reading (both measure the PSU side
+// of the switch, so this works with the output off too).
+static void checkSense() {
+#if OV_TRIP_ENABLE
+  static uint32_t badSince = 0;
+  const FpStatus& s = fp.status();
+  if (!s.online || s.vOut < 30.0f) { badSince = 0; return; }
+  bool bad = fabsf(Ovp::volts() - (s.vOut + VOUT_DISPLAY_OFFSET)) > OV_SENSE_TOLERANCE;
+  if (!bad) {
+    badSince = 0;
+    if (senseFault) { senseFault = false; drawOutputBtn(false); }
+    return;
+  }
+  if (!badSince) { badSince = millis(); return; }
+  if (millis() - badSince > 2000 && !senseFault) {
+    senseFault = true;
+    if (outputOn) { setOutput(false); Serial.println("[OVP] sense fault: output OFF"); }
+    Serial.printf("[OVP] ADC %.2f V vs PSU %.2f V\n", Ovp::volts(), s.vOut + VOUT_DISPLAY_OFFSET);
+    drawOutputBtn(false);
+  }
+#endif
 }
 
 // ---- Status page ------------------------------------------------------------
@@ -291,7 +366,7 @@ static void updateInfo() {
   for (int f = 0; f < 2; f++)
     for (int bit = 0; bit < 8; bit++) {
       bool a = s.alarmBits[f] & (1 << bit), w = s.warnBits[f] & (1 << bit);
-      if ((a || w) && lines < 9) {
+      if ((a || w) && lines < (OV_TRIP_ENABLE ? 5 : 9)) {
         char b[40];
         snprintf(b, sizeof b, "%s %s", a ? "ALM" : "WRN", Flatpack::warnName(f, bit));
         val(b, 12, y, 2, a ? C_RED : C_AMBER, C_PANEL, TL_DATUM, 190);
@@ -304,7 +379,20 @@ static void updateInfo() {
     val(msg, 12, y, 2, s.online ? C_GREEN : C_DIM, C_PANEL, TL_DATUM, 190);
     y += 16;
   }
-  while (y < 196) { tft.fillRect(10, y, 194, 16, C_PANEL); y += 16; }
+  const int listEnd = OV_TRIP_ENABLE ? 136 : 196;
+  while (y < listEnd) { tft.fillRect(10, y, 194, 16, C_PANEL); y += 16; }
+#if OV_TRIP_ENABLE
+  {
+    char t[28];
+    tft.drawFastHLine(10, 142, 194, C_EDGE);
+    snprintf(t, sizeof t, "Trip %.1f V", Ovp::trip());
+    val(t, 12, 150, 2, ovpShown ? C_RED : C_TEXT, C_PANEL, TL_DATUM, 104);
+    snprintf(t, sizeof t, "ADC  %.1f V", Ovp::volts());
+    val(t, 12, 167, 2, senseFault ? C_RED : C_TEXT, C_PANEL, TL_DATUM, 104);
+    val(Ovp::calibrated() ? "calibrated" : "NOT CALIBRATED", 12, 186, 1,
+        Ovp::calibrated() ? C_DIM : C_AMBER, C_PANEL, TL_DATUM, 104);
+  }
+#endif
 
   // Link stats
   char b[24];
@@ -381,6 +469,7 @@ static void drawPage() {
 
 static void applySettings() {
   fp.setTargets(editV, editI, editOvp);
+  trackTrip(true);     // raise the trip point before the new voltage goes out
   editV = fp.targetV(); editI = fp.targetI(); editOvp = fp.targetOvp();
   prefs.putFloat("v", editV);
   prefs.putFloat("i", editI);
@@ -468,18 +557,40 @@ static void onPress(BtnId id, int mult) {
     case B_RST_E: fp.resetEnergy(); updateInfo(); break;
     case B_OUTPUT:
       if (outputOn) {                       // OFF is immediate
-        outputOn = false; outputArmedMs = 0;
-        writeOutputPin(false);
+        setOutput(false); outputArmedMs = 0;
         Serial.println("[OUT] output OFF");
+      } else if (ovpShown) {
+        ovpShown = false; outputArmedMs = 0;  // first tap after a trip just clears it
       } else if (outputArmedMs && millis() - outputArmedMs < 3000) {
-        outputOn = true; outputArmedMs = 0;
-        writeOutputPin(true);
-        Serial.println("[OUT] output ON");
+        outputArmedMs = 0;
+        if (OV_TRIP_ENABLE && senseFault) {
+          toast("OVP sense fault: check divider", C_RED);
+        } else if (OV_TRIP_ENABLE && Ovp::volts() > tripWanted()) {
+          toast("Voltage above trip point", C_RED);
+        } else {
+          Ovp::setTrip(tripWanted());
+          setOutput(true);
+          Serial.println("[OUT] output ON");
+        }
       } else {
         outputArmedMs = millis();            // first tap only arms it
       }
       drawOutputBtn(true);
       break;
+    case B_CALADC: {
+      const FpStatus& s = fp.status();
+      float ref = s.vOut + VOUT_DISPLAY_OFFSET;
+      if (!s.online || ref < 40.0f) { toast("Needs PSU online, over 40 V", C_AMBER); break; }
+      if (Ovp::calibrate(ref)) {
+        prefs.putFloat("adcK", Ovp::scale());
+        senseFault = false;
+        char t[32]; snprintf(t, sizeof t, "ADC calibrated at %.2f V", ref);
+        toast(t, C_GREEN);
+      } else {
+        toast("ADC reading wrong: check divider", C_RED);
+      }
+      break;
+    }
     case B_TCAL: runTouchCal(); drawPage(); break;
     default: nudge(id, mult); break;
   }
@@ -571,6 +682,7 @@ void setup() {
   pinMode(OUTPUT_SWITCH_PIN, OUTPUT);
   writeOutputPin(false);
 #endif
+
   Serial.begin(115200);
   Serial.println("\nFlatpack2 CYD controller, firmware " FW_VERSION " (" FW_DATE ")");
   pinMode(CYD_LED_R, OUTPUT); pinMode(CYD_LED_G, OUTPUT);
@@ -586,6 +698,11 @@ void setup() {
   prefs.begin("fp2", false);
   bootCount = prefs.getUInt("boots", 0) + 1;
   prefs.putUInt("boots", bootCount);
+#if OV_TRIP_ENABLE
+  { float k = prefs.getFloat("adcK", 0); if (k > 0) Ovp::setScale(k); }
+  Ovp::setTrip(OV_TRIP_MAX);
+  Ovp::begin();                       // trip task runs from here; armed only when ON
+#endif
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON:  resetReason = "power"; break;
     case ESP_RST_BROWNOUT: resetReason = "BROWNOUT"; break;
@@ -628,6 +745,7 @@ void setup() {
   float o = prefs.getFloat("ovp", OVP_DEFAULT);
   fp.setTargets(v, i, o);
   editV = fp.targetV(); editI = fp.targetI(); editOvp = fp.targetOvp();
+  trackTrip(true);
 
   if (!fp.begin(CAN_TX_PIN, CAN_RX_PIN)) Serial.println("[CAN] driver start FAILED");
   else Serial.printf("[CAN] 125 kbit/s on TX=%d RX=%d\n", CAN_TX_PIN, CAN_RX_PIN);
@@ -647,6 +765,19 @@ void loop() {
   uint32_t now = millis();
 
   if (toastUntil && now > toastUntil) { toastUntil = 0; drawPage(); }
+
+#if OV_TRIP_ENABLE
+  // The trip task has already switched the pin off; catch up the UI.
+  if (outputOn && Ovp::tripped()) {
+    outputOn = false; ovpShown = true;
+    Ovp::arm(false);
+    Serial.printf("[OVP] TRIP at %.2f V (trip point %.2f V)\n", Ovp::trippedAt(), Ovp::trip());
+    char t[32]; snprintf(t, sizeof t, "OVP TRIP at %.1f V", Ovp::trippedAt());
+    toast(t, C_RED);
+  }
+  trackTrip(false);
+  checkSense();
+#endif
 
   if (now - lastUi > 250 && !toastUntil) {
     lastUi = now;
