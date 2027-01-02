@@ -122,7 +122,7 @@ silk.append(("text", 9.0, 14.2, "OUT +", 1.6, "ma"))
 silk.append(("text", 83.5, 19.4, "DC+ IN", 1.6, "md"))
 silk.append(("text", 5, 53.5, "Flatpack2 CYD", 1.6, "la"))
 silk.append(("text", 5, 56.0, "PMOS switch + OVP sense", 1.2, "la"))
-silk.append(("text", 5, 58.0, "v1.6  (c) G4XAT  GPL-3.0", 1.0, "la"))
+silk.append(("text", 5, 58.0, "UPRIGHT version  v1.6  G4XAT", 1.0, "la"))
 silk.append(("text", 38, 8.8, "heatsink behind T1/T2 (tabs = OUT, insulate)", 1.0, "ma"))
 
 # ---------------- build copper per net
@@ -186,7 +186,7 @@ def region(f, ring):
     for x, y in pts[1:]: f.write(f"X{gx(x)}Y{gy(y)}D01*\n")
     f.write("G37*\n")
 def polys(g): return [g] if g.geom_type == "Polygon" else list(g.geoms)
-with open(f"{OUT}/pcb-B_Cu.gbl", "w") as f:
+with open(f"{OUT}/pmos-ovp-UPRIGHT-B_Cu.gbl", "w") as f:
     ghead(f, "Copper,L1,Bot")
     allp = [p for n in copper for p in polys(copper[n])]
     for p in allp:
@@ -202,14 +202,14 @@ with open(f"{OUT}/pcb-B_Cu.gbl", "w") as f:
     f.write("M02*\n")
 def mask_geom():
     return unary_union([pad_geom(p).buffer(0.1) for p in pads])
-with open(f"{OUT}/pcb-B_Mask.gbs", "w") as f:
+with open(f"{OUT}/pmos-ovp-UPRIGHT-B_Mask.gbs", "w") as f:
     ghead(f, "Soldermask,Bot"); f.write("%LPD*%\n")
     for p in polys(mask_geom()): region(f, p.exterior)
     # leave the high-current pours bare so they can be tinned / have wire soldered on
     for n in ("OUT", "DCP"):
         for p in polys(copper[n].buffer(-0.3)): region(f, p.exterior)
     f.write("M02*\n")
-with open(f"{OUT}/pcb-Edge_Cuts.gm1", "w") as f:
+with open(f"{OUT}/pmos-ovp-UPRIGHT-Edge_Cuts.gm1", "w") as f:
     ghead(f, "Profile,NP"); f.write("%ADD10C,0.150*%\nD10*\n")
     pts = [(0,0),(BW,0),(BW,BH),(0,BH),(0,0)]
     f.write(f"X{gx(0)}Y{gy(0)}D02*\n")
@@ -237,7 +237,7 @@ def text_polys(x, y, t, size, an, bold):
 # silk as Gerber: lines/rects/circles; text rendered as strokes via a tiny Hershey-like font is overkill:
 # draw text from the PIL raster instead (vectorised as small squares would be huge), so keep text in PNG/PDF only,
 # and put only outlines + refs as stroked lines in the Gerber silk.
-with open(f"{OUT}/pcb-F_SilkS.gto", "w") as f:
+with open(f"{OUT}/pmos-ovp-UPRIGHT-F_SilkS.gto", "w") as f:
     ghead(f, "Legend,Top"); f.write("%ADD10C,0.200*%\nD10*\n")
     for s in silk:
         if s[0] == "rect":
@@ -260,7 +260,7 @@ with open(f"{OUT}/pcb-F_SilkS.gto", "w") as f:
     f.write("M02*\n")
 # Excellon drill
 tools = sorted({p[7] for p in pads} | {h[2] for h in holes})
-with open(f"{OUT}/pcb.drl", "w") as f:
+with open(f"{OUT}/pmos-ovp-UPRIGHT.drl", "w") as f:
     f.write("M48\nMETRIC,TZ\n")
     for i, d in enumerate(tools, 1): f.write(f"T{i}C{d:.3f}\n")
     f.write("%\nG90\nG05\n")
@@ -319,6 +319,6 @@ def raster(dpi, what):
             _, x, y, t, sz, an = sobj
             d.text(P(x, y), t, fill="black", font=ImageFont.truetype(FB if sz >= 1.3 else FN, int(sz*1.35*s)), anchor=an)
     return im
-t = raster(600, "toner"); t.save(f"{OUT}/pcb-copper-1to1.pdf", resolution=600.0); t.save(f"{OUT}/pcb-copper-1to1-600dpi.png", dpi=(600,600))
-pl = raster(300, "place"); pl.save(f"{OUT}/pcb-parts-placement.png")
+t = raster(600, "toner"); t.save(f"{OUT}/pmos-ovp-UPRIGHT-copper-1to1.pdf", resolution=600.0); t.save(f"{OUT}/pmos-ovp-UPRIGHT-copper-1to1-600dpi.png", dpi=(600,600))
+pl = raster(300, "place"); pl.save(f"{OUT}/pmos-ovp-UPRIGHT-parts-placement.png")
 print("written", OUT)

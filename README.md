@@ -183,8 +183,9 @@ The MOSFETs then turn off in well under a millisecond through R2.
 * Inductive load (motor, relay, long cable)? Fit a freewheel diode (D2, e.g. MBR20100) across the output. Large
   capacitors on the load side need a pre-charge resistor, or the switch-on surge can damage the MOSFETs.
 
-**PCB.** A single-sided through-hole board for this circuit is in [hardware/pmos-ovp-pcb](hardware/pmos-ovp-pcb/README.md)
-(Gerbers, a 1:1 print for toner transfer, and the parts placement). Not yet built.
+**PCB.** Single-sided through-hole boards for this circuit are in [hardware/pmos-ovp-pcb](hardware/pmos-ovp-pcb/README.md),
+in two versions: **LID** fits inside the Flatpack2 rear cover under the printed lid, and **UPRIGHT** is a board of its
+own with upright MOSFETs. Each has Gerbers, a 1:1 print for toner transfer, and the parts placement. Not yet built.
 
 **Trip point tracks your set voltage.** It is **Vset + 3 V** (`OV_TRIP_MARGIN`), capped at **59 V** (`OV_TRIP_MAX`).
 When you raise the voltage, the trip point goes up *before* the new voltage is sent. When you lower it, the trip point
