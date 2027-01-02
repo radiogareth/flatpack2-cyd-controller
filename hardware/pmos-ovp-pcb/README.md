@@ -19,7 +19,7 @@ The circuit from [../../docs/v1.6-pmos-ovp-schematic.png](../../docs/v1.6-pmos-o
 |---|---|---|---|
 | T1 | IXTP76P10T, 100 V P-channel MOSFET | TO-220 standing up, G D S | 1.2 mm |
 | T2 | as T1, **optional** (over ~10 A) | as T1 | 1.2 mm |
-| R1 | 220 Ω 0.25 W | 10 mm | 0.8 mm |
+| R1 | 220 Ω 0.25 W | 12.7 mm | 0.8 mm |
 | R2 | 2k2 0.25 W | 10.16 mm | 0.8 mm |
 | R3 | 6k8 **1 W** | 15.24 mm | 1.0 mm |
 | R4, R5 | 22 Ω 0.25 W (R5 only with T2; R4 may be a wire link with T1 alone) | 12.7 mm | 0.8 mm |
