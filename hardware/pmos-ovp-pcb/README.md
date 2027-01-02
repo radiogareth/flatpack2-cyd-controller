@@ -31,6 +31,10 @@ Made to fit the printed rear cover (from the case's 3D model, not yet test fitte
   the legs down about 5 mm beyond the body so they drop into the row of pads.
 * **Wires:** OUT+ solders into the pad at the top left, and DC+ IN into the pad at the lower left edge. Both pads take
   2.5 mm² wire (2.5 mm hole). J3 is four solder pads at the bottom left for the thin wires to the CYD.
+* Bring the DC+ wire (under 5 mm across) from the supply's DC+ up round the left edge of the board, in front of
+  the buck or over its top, not pressed against it.
+* Leave **slack in the heavy wires** so the lid can lift off and lie beside the cover.
+* Don't run any wire between the board and the PTFE sheet on the mains side (the right half of the board).
 
 ### UPRIGHT version
 
